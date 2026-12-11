@@ -1,0 +1,39 @@
+name: Update model data
+
+on:
+  schedule:
+    - cron: "17 12 * * *"      # daily, ~7am ET (nflverse updates overnight)
+  workflow_dispatch: {}         # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check repo layout
+        run: |
+          for f in index.html requirements.txt scripts/build_data.py data/adp_example.csv; do
+            [ -f "$f" ] || { echo "::error::Missing $f - upload it at exactly this path"; exit 1; }
+          done
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build data/data.json
+        run: python scripts/build_data.py --sims 10000
+
+      - name: Commit updated data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/data.json
+          git diff --cached --quiet && echo "No changes" || (git commit -m "Update data $(date -u +%F)" && git push)
