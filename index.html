@@ -631,6 +631,8 @@ function computeLeverage(){
   const gw=S.sbw/100;let z=0;for(const v of pp.values())z+=Math.pow(v,gw);
   for(let s=0;s<N;s++){const k=Math.min(SIM.sbA[s],SIM.sbB[s])*32+Math.max(SIM.sbA[s],SIM.sbB[s]),v=pp.get(k);
     LEV[s]=levOf(SIM.sbA[s],SIM.sbB[s])*(gw===1?1:Math.pow(v,gw)/z/v)}
+  // leverage and the odds weight only move value BETWEEN matchups; the Super Bowl round's total weight stays the same
+  let tw=0;for(let s=0;s<N;s++)tw+=SIM.w[s]*LEV[s];if(tw>0)for(let s=0;s<N;s++)LEV[s]/=tw;
 }
 function levOf(a,b){const g=ST.settings.lev/100;if(!g||!RATIO)return 1;return clamp(Math.pow(RATIO[a]*RATIO[b],g/2),0.4,2.5)}
 const teamVisible=ti=>ti!=null&&SIM.team[ti].p*100>=ST.settings.hideBelow;
