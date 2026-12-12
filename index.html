@@ -130,6 +130,7 @@ p.sm{margin:0 0 6px}
   <button data-tab="teams">Teams &amp; Odds</button>
   <button data-tab="settings">Settings</button>
   <button data-tab="drafts">My Drafts</button>
+  <button data-tab="export">Rankings Export</button>
   <button data-tab="help">How it works</button>
 </nav>
 <main>
@@ -271,6 +272,29 @@ p.sm{margin:0 0 6px}
     <div><h3>Team exposure</h3><p>For each team, across your saved drafts: how often you own any of its players, how often you <b>stack</b> it (2+ players), your average stack size, how often you go mega (5+), and your average players per roster vs. the field's (from your ADP CSV). Green = you're heavier than the field, red = lighter.</p></div>
     <div><h3>Stack pairings &amp; shapes</h3><p><b>Stack pairings</b> = how often you've paired each AFC stack with each NFC stack, with average EV. <b>Shapes</b> = how often you build 1-, 2-, 3- and 4-stack rosters, your typical positional build, and how many players your stacks usually have.</p></div>
     <div><h3>Player exposure</h3><p>How often you've drafted each player, where you usually take him (pick) vs. his ADP when you drafted him. + green = you got him later than ADP.</p></div>
+  </div></details>
+</section>
+
+<!-- ========================= RANKINGS EXPORT ========================= -->
+<section class="tab" id="tab-export">
+  <div class="card">
+    <div class="bar">
+      <h2 style="margin:0">Rankings Export</h2>
+      <label>Rankings CSV <input type="file" id="rkFile" accept=".csv,text/csv" style="width:220px"></label>
+      <label>ADP weight <input type="number" id="rkAdp" min="0" max="100" step="5" style="width:64px"> %</label>
+      <button id="rkRun" class="pri">Rank players</button>
+      <span class="sp" style="flex:1"></span>
+      <button id="rkDlDK" disabled>Download DK-format CSV</button>
+      <button id="rkDlFull" disabled>Download detailed CSV</button>
+    </div>
+    <div id="rkMsg" class="muted" style="margin-top:8px"></div>
+  </div>
+  <div class="card"><div class="scroll" style="max-height:70vh"><div id="rkTable"></div></div></div>
+  <details class="card desc" open><summary>Descriptions</summary><div class="desc-grid">
+    <div><h3>Input</h3><p>A CSV with DraftKings player IDs in the first column: <b>ID, Name, Position, ADP, Team</b>. A header row is optional. If you have one, columns are matched by name (id, name/player, pos/position, adp, team), so the order can differ. Team uses DK abbreviations (LAR, JAX, WAS… are fine).</p></div>
+    <div><h3>How players are ranked</h3><p>The board's pre-draft logic at your first pick: each player's value to an empty roster. That includes teammate-aware projections, health, playoff and bye odds, matchup scaling, Super Bowl ceiling and correlation, and price vs. chances (leverage from this file's ADP). It's blended with ADP by the <b>ADP weight</b> (defaults to your Settings ADP anchor). Your player overrides (projection, health) apply. Teams below "Hide teams below" and out-for-season players go to the bottom in ADP order. Rows that aren't QB/RB/WR/TE or can't be read stay at the end in their original order.</p></div>
+    <div><h3>Downloads</h3><p><b>DK-format CSV</b> = your file's exact columns and header, rows re-ordered by the model's rank (use this to upload rankings). <b>Detailed CSV</b> = Rank, ID, Name, Position, Team, ADP, model value, projection, health, Super Bowl %, 1-seed (bye) %, vs ADP and price-vs-chances ratio.</p></div>
+    <div><h3>Note</h3><p>These are static pre-draft rankings. They can't follow your stacks once the draft starts; the Draft tab does that. Ranking uses this file as the player pool for a moment, then your Draft tab board is restored unchanged.</p></div>
   </div></details>
 </section>
 
@@ -1277,7 +1301,7 @@ function renderSettings(){
    `<h2 style="margin-top:14px">ADP anchor</h2>`+
    row("ADP anchor at your 1st pick","Pulls rankings toward ADP order. Kept small because stacks are the goal; ADP still decides who's available in every simulation.","adpStart",0,100,5)+
    row("ADP anchor at your last pick","","adpEnd",0,100,5)+
-   row("Hide teams below","Teams under this playoff chance never appear on the board.","hideBelow",0,5,0.1)+
+   row("Hide teams below","Teams under this playoff chance never appear on the board.","hideBelow",0,15,0.1)+
    `<div class="bar" style="margin-top:10px"><label>Drafters <input type="number" min="2" max="12" data-num="teams" value="${S.teams}"></label>
     <label>Rounds <input type="number" min="1" max="20" data-num="rounds" value="${S.rounds}"></label>
     <button data-act="resetSettings">Reset settings</button></div>`;
@@ -1293,7 +1317,7 @@ function buildControls(){
 document.addEventListener("click",e=>{
   const nav=e.target.closest("nav button");
   if(nav){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b===nav));
-    document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tab-"+nav.dataset.tab));if(nav.dataset.tab==="teams")renderTeams();if(nav.dataset.tab==="drafts")renderDrafts();return}
+    document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tab-"+nav.dataset.tab));if(nav.dataset.tab==="teams")renderTeams();if(nav.dataset.tab==="drafts")renderDrafts();if(nav.dataset.tab==="export"&&$("#rkAdp").value==="")$("#rkAdp").value=ST.settings.adpStart;return}
   const chip=e.target.closest(".chip");if(chip){posFilter=chip.dataset.pos;buildControls();renderBoard();return}
   const el=e.target.closest("[data-act]");if(!el)return;
   const id=el.dataset.id,act=el.dataset.act;
@@ -1457,6 +1481,82 @@ $("#importDrafts").addEventListener("change",async e=>{const f=e.target.files[0]
     const have=new Set(ST.drafts.map(d=>d.id));let n=0;for(const d of arr)if(d&&d.id&&Array.isArray(d.picks)&&!have.has(d.id)){ST.drafts.push(d);n++}
     ST.drafts.sort((a,b)=>a.date.localeCompare(b.date));save();renderDrafts();alert(`Imported ${n} draft(s).`)}catch(err){alert("That file isn't a My Drafts export.")}
   e.target.value=""});
+
+/* ============================== Rankings Export ============================== */
+let RK=null;   // {header, rows, ranked}
+function parseRankCSV(text){
+  const rows=parseCSV(text);if(!rows.length)return {header:null,rows:[]};
+  let header=null,idx={id:0,name:1,pos:2,adp:3,team:4};
+  const h0=rows[0].map(x=>x.toLowerCase().replace(/[^a-z]/g,""));
+  const looksHeader=rows[0].length>=4&&isNaN(parseFloat(rows[0][3]))&&isNaN(parseFloat(rows[0][0]));
+  if(looksHeader){header=rows.shift();
+    // exact header names win; then partial matches (the name column can never be an "...id" column)
+    const find=(ks,noId)=>{let i=h0.findIndex(h=>ks.includes(h));if(i<0)i=h0.findIndex(h=>ks.some(k=>h.includes(k))&&!(noId&&h.includes("id")));return i};
+    const m={id:find(["id","playerid","dkid","draftkingsid","dkplayerid"]),name:find(["name","player","playername","fullname"],true),
+      pos:find(["position","pos","rosterposition"],true),adp:find(["adp","averagedraftposition"]),team:find(["team","teamabbrev","teamabbreviation","tm"],true)};
+    for(const k in m)if(m[k]>=0)idx[k]=m[k]}
+  return {header,idx,rows:rows.map((r,i)=>({i,raw:r,id:r[idx.id]||"",name:r[idx.name]||"",pos:(r[idx.pos]||"").toUpperCase().replace(/[^A-Z]/g,""),
+    adp:parseFloat(r[idx.adp]),tdk:(r[idx.team]||"").toUpperCase()}))};
+}
+const csvCell=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
+function runRankings(){
+  if(!RK||!RK.rows.length){$("#rkMsg").textContent="Upload a rankings CSV first.";return}
+  const adpW=clamp(+$("#rkAdp").value||0,0,100)/100;
+  const good=RK.rows.filter(r=>r.name&&(r.pos in POSI));
+  // use this file as the player pool for a moment (same matching, leverage and model as the board)
+  GEN++;const keepCsv=ST.adpCsv;
+  buildPool("Name,Position,ADP,Team\n"+good.map(r=>[csvCell(r.name),r.pos,isNaN(r.adp)?999:r.adp,r.tdk].join(",")).join("\n"));
+  computeLeverage();refreshModel();computeLmax();
+  const vis=POOL.filter(p=>teamVisible(p.ti)&&health(p).back!=="NEVER");
+  const V=engine([],vis,{th:thresholds(0)});
+  vis.forEach(p=>p.val=V.get(p.id)||0);
+  const adps=vis.map(p=>p.adp).sort((a,b)=>a-b);[...vis].sort((a,b)=>b.val-a.val).forEach((p,i)=>p.implied=adps[i]);
+  vis.forEach(p=>p.blend=adpW*p.adp+(1-adpW)*p.implied);
+  vis.sort((a,b)=>a.blend-b.blend||b.val-a.val);
+  const rest=POOL.filter(p=>!vis.includes(p)).sort((a,b)=>a.adp-b.adp);
+  const adpRank=new Map([...vis].sort((a,b)=>a.adp-b.adp).map((p,i)=>[p.id,i+1]));
+  const info=new Map();
+  vis.forEach((p,i)=>{const t=SIM.team[p.ti];info.set(p.id,{rank:i+1,val:p.val,mu:p.mu,h:health(p),sb:t.round[3],bye:t.seed[0],vsAdp:adpRank.get(p.id)-(i+1),ratio:RATIO[p.ti],matched:!!p.data,blocked:false})});
+  rest.forEach(p=>{const t=p.ti!=null?SIM.team[p.ti]:null;info.set(p.id,{rank:null,val:null,mu:p.mu,h:health(p),sb:t?t.round[3]:0,bye:t?t.seed[0]:0,vsAdp:null,ratio:p.ti!=null?RATIO[p.ti]:1,matched:!!p.data,
+    blocked:p.ti==null?"unknown team":!teamVisible(p.ti)?"team below hide %":"out for season"})});
+  const order=vis.concat(rest).map(p=>p.id);
+  // map back to the file's rows
+  const byKey=new Map();good.forEach(r=>{const k=normName(r.name)+"|"+nflTeam(r.tdk);if(!byKey.has(k))byKey.set(k,r)});
+  const used=new Set(),ranked=[];
+  for(const id of order){const r=byKey.get(id);if(r&&!used.has(r.i)){used.add(r.i);ranked.push({r,inf:info.get(id)})}}
+  RK.rows.filter(r=>!used.has(r.i)).forEach(r=>ranked.push({r,inf:null}));
+  RK.ranked=ranked;
+  const unmatched=ranked.filter(x=>x.inf&&!x.inf.matched).length;
+  // restore the Draft tab board
+  if(keepCsv)buildPool(keepCsv);else{POOL=[];POOL.byId={};D.poolByDataId={}}
+  computeLeverage();changed();
+  $("#rkMsg").innerHTML=`Ranked <b>${vis.length}</b> players · ${rest.length} at the bottom (hidden team / out for season)`+
+    `${RK.rows.length-good.length?` · ${RK.rows.length-good.length} non-QB/RB/WR/TE or unreadable rows kept at the end`:""}`+
+    `${unmatched?` · <span class="bad">${unmatched} without nflverse stats (position fallback projection)</span>`:""} · ADP weight ${Math.round(adpW*100)}%`;
+  $("#rkDlDK").disabled=false;$("#rkDlFull").disabled=false;
+  $("#rkTable").innerHTML=`<table class="compact"><thead><tr><th class="num">Rank</th><th>ID</th><th>Player</th><th class="num">ADP</th><th class="num">vs ADP</th><th class="num">Value</th><th class="num">Proj</th><th>Health</th><th class="num">SB</th><th>Note</th></tr></thead><tbody>`+
+    ranked.map(({r,inf},k)=>{const pos=r.pos in POSI?`<span class="pos ${r.pos}">${r.pos}</span>`:`<span class="pill">${esc(r.pos||"?")}</span>`;
+      const d=inf&&inf.vsAdp!=null?inf.vsAdp:null;
+      return `<tr><td class="num">${k+1}</td><td class="muted">${esc(r.id)}</td><td>${pos} <b>${esc(r.name)}</b> <span class="pill">${esc(r.tdk)}</span>${inf&&inf.bye>=0.35?` <span class="byeb">BYE ${pct(inf.bye)}</span>`:""}</td>
+        <td class="num">${isNaN(r.adp)?"–":r.adp.toFixed(1)}</td><td class="num">${d==null?"–":`<span class="${d>=3?"good":d<=-3?"bad":"muted"}">${d>0?"+":""}${d}</span>`}</td>
+        <td class="num">${inf&&inf.val!=null?inf.val.toFixed(2):"–"}</td><td class="num">${inf&&inf.mu!=null?inf.mu.toFixed(1):"–"}</td>
+        <td>${inf?`${esc(inf.h.status==="Healthy"?"OK":inf.h.status)} ${Math.round(inf.h.chance*100)}%`:"–"}</td><td class="num">${inf?pct(inf.sb):"–"}</td>
+        <td class="muted">${inf?(inf.blocked||(!inf.matched?"no stats match":"")):"kept at end"}</td></tr>`}).join("")+`</tbody></table>`;
+}
+function download(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/csv"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$("#rkFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;RK=parseRankCSV(await f.text());RK.fname=f.name.replace(/\.csv$/i,"");
+  $("#rkMsg").textContent=`Loaded ${RK.rows.length} rows${RK.header?" (header found)":""}. Click "Rank players".`;$("#rkDlDK").disabled=true;$("#rkDlFull").disabled=true;$("#rkTable").innerHTML=""});
+$("#rkRun").addEventListener("click",runRankings);
+$("#rkDlDK").addEventListener("click",()=>{if(!RK||!RK.ranked)return;
+  const lines=[];if(RK.header)lines.push(RK.header.map(csvCell).join(","));
+  for(const {r} of RK.ranked)lines.push(r.raw.map(csvCell).join(","));
+  download(`${RK.fname||"rankings"}-model-ranked.csv`,lines.join("\n")+"\n")});
+$("#rkDlFull").addEventListener("click",()=>{if(!RK||!RK.ranked)return;
+  const lines=["Rank,ID,Name,Position,Team,ADP,ModelValue,ProjDKpts,Health,ChancePlays,SuperBowlPct,OneSeedByePct,VsADP,PriceVsChances,Note"];
+  RK.ranked.forEach(({r,inf},k)=>lines.push([k+1,r.id,r.name,r.pos,r.tdk,isNaN(r.adp)?"":r.adp,inf&&inf.val!=null?inf.val.toFixed(3):"",inf&&inf.mu!=null?inf.mu.toFixed(2):"",
+    inf?inf.h.status:"",inf?Math.round(inf.h.chance*100):"",inf?(inf.sb*100).toFixed(1):"",inf?(inf.bye*100).toFixed(1):"",inf&&inf.vsAdp!=null?inf.vsAdp:"",inf?inf.ratio.toFixed(2):"",
+    inf?(inf.blocked||(!inf.matched?"no stats match":"")):"kept at end"].map(csvCell).join(",")));
+  download(`${RK.fname||"rankings"}-model-detailed.csv`,lines.join("\n")+"\n")});
 
 /* ---------- resizable columns (saved per browser) ---------- */
 function applyLayout(){
