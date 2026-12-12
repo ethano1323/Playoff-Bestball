@@ -33,13 +33,18 @@ nav button.on{border-bottom-color:var(--acc);color:var(--ink);font-weight:600}
 main{padding:12px 16px}
 .tab{display:none}.tab.on{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px}
-.layout{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px;align-items:start}
+.layout{display:grid;grid-template-columns:var(--mainW,max-content) 12px minmax(0,1fr);align-items:start}
 .layout>.main{min-width:0}
 .layout>.main>.card:not(:first-child){width:0;min-width:100%}   /* follow the board's width, never set it */
-.sides{display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr);gap:12px;align-items:start;min-width:0}
-#board{width:auto}
-@media(max-width:1750px){.sides{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:1250px){.layout{grid-template-columns:minmax(0,1fr)}#board{width:100%}}
+.sides{display:grid;grid-template-columns:minmax(0,var(--aW,0.85fr)) 12px minmax(0,var(--bW,1.15fr));align-items:start;min-width:0}
+#board{width:100%}
+.gutter{align-self:stretch;cursor:col-resize;position:relative;touch-action:none;user-select:none}
+.gutter::after{content:"";position:absolute;top:0;bottom:0;left:5px;width:2px;border-radius:2px;background:transparent;transition:background .15s}
+.gutter:hover::after,.gutter.drag::after{background:var(--acc)}
+.gutter::before{content:"⋮";position:absolute;top:8px;left:0;width:12px;text-align:center;color:#566070;font-size:14px;line-height:1}
+body.resizing{cursor:col-resize;user-select:none}
+@media(max-width:1750px){.sides{grid-template-columns:minmax(0,1fr)}#g2{display:none}}
+@media(max-width:1250px){.layout{grid-template-columns:minmax(0,1fr)}#g1{display:none}}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .bar label{color:var(--mute)}
 .big{font-size:17px;font-weight:650}
@@ -155,6 +160,7 @@ p.sm{margin:0 0 6px}
         <div id="pickLog"></div>
       </details>
     </div>
+    <div class="gutter" id="g1" title="Drag to resize · double-click to reset"></div>
     <div class="sides">
     <div class="sideA">
       <details class="card roster" open><summary>My roster <span class="muted" id="rosterCount"></span></summary>
@@ -170,6 +176,7 @@ p.sm{margin:0 0 6px}
         <div id="outlook"></div>
       </details>
     </div>
+    <div class="gutter" id="g2" title="Drag to resize · double-click to reset"></div>
     <div class="sideB">
       <details class="card" open><summary>Build planner <span class="muted" id="planStatus"></span></summary>
         <p class="muted sm">Simulates the rest of your draft (opponents pick by ADP) under each build, then scores the finished roster. <b>Roster EV</b> is the same value scale as the board.</p>
@@ -987,6 +994,28 @@ $("#applyPaste").addEventListener("click",()=>{
     const sd=[1,2,3,4,5,6,7].map(k=>get("seed"+k));if(sd.some(v=>v!=null))o.seeds=sd;n++}
   reweight();renderTeams();changed();$("#pasteMsg").textContent=`Applied odds for ${n} teams.`});
 $("#clearOv").addEventListener("click",()=>{ST.teamOv={};simulate();renderTeams();changed();$("#pasteMsg").textContent="Overrides cleared."});
+/* ---------- resizable columns (saved per browser) ---------- */
+function applyLayout(){
+  const L=document.querySelector(".layout"),S=document.querySelector(".sides"),lw=ST.layoutW||{};
+  if(lw.main)L.style.setProperty("--mainW",lw.main+"px");else L.style.removeProperty("--mainW");
+  if(lw.a){S.style.setProperty("--aW",lw.a+"px");S.style.setProperty("--bW","1fr")}else{S.style.removeProperty("--aW");S.style.removeProperty("--bW")}
+}
+function makeGutter(id,onMove,onReset){
+  const g=document.getElementById(id);
+  g.addEventListener("pointerdown",e=>{e.preventDefault();g.setPointerCapture(e.pointerId);g.classList.add("drag");document.body.classList.add("resizing")});
+  g.addEventListener("pointermove",e=>{if(!g.hasPointerCapture(e.pointerId))return;onMove(e.clientX);applyLayout()});
+  const end=e=>{if(g.hasPointerCapture(e.pointerId))g.releasePointerCapture(e.pointerId);g.classList.remove("drag");document.body.classList.remove("resizing");save()};
+  g.addEventListener("pointerup",end);g.addEventListener("pointercancel",end);
+  g.addEventListener("dblclick",()=>{onReset();applyLayout();save()});
+}
+ST.layoutW=ST.layoutW||{};
+makeGutter("g1",x=>{const L=document.querySelector(".layout").getBoundingClientRect();
+    ST.layoutW.main=Math.round(clamp(x-L.left-6,520,L.width-12-560))},
+  ()=>{delete ST.layoutW.main});
+makeGutter("g2",x=>{const S=document.querySelector(".sides").getBoundingClientRect();
+    ST.layoutW.a=Math.round(clamp(x-S.left-6,260,S.width-12-260))},
+  ()=>{delete ST.layoutW.a});
+applyLayout();
 init();
 </script>
 </body>
