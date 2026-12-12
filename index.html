@@ -182,7 +182,7 @@ p.sm{margin:0 0 6px}
     <div class="gutter" id="g2" title="Drag to resize · double-click to reset"></div>
     <div class="sideB">
       <details class="card" open><summary>Build planner <span class="muted" id="planStatus"></span></summary>
-        <p class="muted sm">Specific builds with exact teams (up to 4 stacks), grouped by shape, from your teams plus the most buildable teams left. Each one is scored as a finished roster (same scale as Draft EV) and shows its best pick right now.</p>
+        <p class="muted sm">The 5 most favorable specific builds (exact teams, up to 4 stacks) given your roster and who's still available, ranked by finished-roster EV (same scale as Draft EV), each with its best pick right now.</p>
         <div id="planner"></div>
       </details>
       <details class="card" open><summary>Best team to build</summary>
@@ -241,7 +241,7 @@ p.sm{margin:0 0 6px}
       <li><b>Draft capital by position.</b> Each pick counts by round (R1–2 = 1, R3–4 = .75, R5–6 = .5, R7–8 = .3, R9+ = .15) against how many of that position can start at once (QB 1, RB 2, WR 3, TE 1). Once a position reaches 85%, it's <i>covered</i>: no more there beyond your minimum. Example: RB in round 1 + RB in round 3 = 1.75 of 2, so no 3rd RB.</li>
       <li><b>Stacks first.</b> Never more than 4 stacks (teams with 2+ players) or 6 teams in total (Settings). Simulated drafts keep building any stack you've started. Draft EV for each candidate follows the best build that includes his team, so the board's top pick matches the best plan.</li>
       <li><b>Roster rules.</b> Your usual finished roster (default QB 2, TE 2, RB 2–4, WR 4–6, editable in Settings). Simulated drafts never go past a max, and they fill minimums before the draft ends. On the board, full positions sink to the bottom with a tag.</li>
-      <li><b>Build planner: specific builds, grouped by shape.</b> 1-team (mega stack + one-offs), 2-team (e.g. JAX 5 + SF 5), 3-team (a mega stack + two small opposite-conference stacks, or 4/4/3), and 4-team (3/3/3/3). Each has exact teams and target counts from your teams plus the most buildable ones. Each build simulates the rest of your draft, taking its own teams' players unless one is worth under 20% of the best pick, and completes the build if picks run short. It shows finished-roster EV, the gap to the best build, and that build's best pick right now.</li>
+      <li><b>Build planner: top 5 specific builds.</b> About 20 candidates are generated across 1-team (mega stack + one-offs), 2-team (e.g. JAX 5 + SF 5, or 7 + 3), 3-team (a mega stack + two small opposite-conference stacks, or 4/4/3), and 4-team (3/3/3/3) shapes. All are simulated, and the 5 highest-EV appear. Each has exact teams and target counts from your teams plus the most buildable ones. Each build simulates the rest of your draft, taking its own teams' players unless one is worth under 20% of the best pick, and completes the build if picks run short. It shows finished-roster EV, the gap to the best build, and that build's best pick right now.</li>
       <li><b>Best remaining paths / Best team to build.</b> For each likely Super Bowl matchup: your players on those teams plus what you can still get at your picks (60 ADP simulations, adding only pieces that improve that lineup). Team build value = the team's share of that Super Bowl EV within its conference. A taken QB shows as "gone," and the team drops.</li>
       <li><b>2-pick EV.</b> EV = value added now + the expected value of your best pick at your next turn. Who's still there is simulated 200 times from ADP. ADP is the model of your opponents, not a ranking anchor. The optional ADP anchor in Settings defaults to 0.</li>
       <li><b>Likely taken.</b> A player auto-drops only once the current pick passes ADP + max(14 picks, 50% of ADP). Between his ADP and that point he stays on the board in amber (falling). <b>Taken</b> removes anyone instantly.</li>
@@ -261,7 +261,7 @@ const RNAMES=["Wild Card","Divisional","Conf Champ","Super Bowl"];
 const BACK_IDX={WC:1,DIV:2,CONF:3,SB:4,NEVER:9};
 const POSI={QB:0,RB:1,WR:2,TE:3};
 const SLOTIDX={WR1:0,WR2:1,WR3:2,TE1:3,RB1:4};
-const ND=256, ND_FAST=64, NS_FAST=1200, A_DRAWS=200, LOOK_K=24, ROLLOUTS=8, FD_K=8, FD_R=10;
+const ND=256, ND_FAST=64, NS_FAST=1200, A_DRAWS=200, LOOK_K=24, ROLLOUTS=8, FD_K=8, FD_R=10, PLAN_N=20, PLAN_FINAL=8, PLAN_SHOW=5;
 const FILLIN={QB:0.05,RB:0.45,WR:0.6,TE:0.5};       // share of output a fill-in keeps when the starter returns
 const KEYSNAP={QB:0.6,RB:0.35,WR:0.45,TE:0.45};     // avg snap share that makes a teammate "key"
 const MATCHUP_PER_PT=0.023;                          // ~0.5 implied pts per point of margin / ~22 team pts
@@ -781,7 +781,8 @@ function runLookahead(B,gen){
 function finishLook(gen){if(gen!==GEN)return;$("#evStatus").textContent="EV ready";renderBoard()}
 
 /* ============================== build planner ============================== */
-/* specific builds (exact teams + target counts) across 1-, 2-, 3- and 4-team shapes, seeded by your teams and the most buildable ones */
+/* specific builds (exact teams + target counts) across 1-, 2-, 3- and 4-team shapes, seeded by your teams and the most buildable ones.
+   Returns ~20 candidates; the planner simulates them all and shows the top 5 by finished-roster EV. */
 function genBuilds(B,paths){
   const agg={},pairSc=new Map();
   for(const t of paths){pairSc.set(Math.min(t.a,t.b)*32+Math.max(t.a,t.b),t.score);for(const ti of [t.a,t.b])agg[ti]=(agg[ti]||0)+t.score}
@@ -790,28 +791,37 @@ function genBuilds(B,paths){
   const conf=t=>D.teams[t].conf,tn=tname;
   const teams=[...new Set([...Object.keys(agg),...Object.keys(own)].map(Number))]
     .filter(t=>teamVisible(t)&&(own[t]||0)+(avN[t]||0)>=2).sort((a,b)=>sc(b)-sc(a));
-  const AF=teams.filter(t=>conf(t)==="AFC").slice(0,4),NF=teams.filter(t=>conf(t)==="NFC").slice(0,4),opp=t=>conf(t)==="AFC"?NF:AF;
+  const AF=teams.filter(t=>conf(t)==="AFC").slice(0,5),NF=teams.filter(t=>conf(t)==="NFC").slice(0,5),opp=t=>conf(t)==="AFC"?NF:AF;
   const out=[],seen=new Set();
   const add=(type,label,quota)=>{const q={};
     for(const [t,k] of Object.entries(quota)){if(t==="undefined")return;q[t]=Math.max(own[t]||0,Math.min(k,(own[t]||0)+(avN[t]||0)))}
+    if(Object.values(q).some(k=>k<2))return;                                   // every team in a build is a real stack
     const key=Object.entries(q).sort().map(x=>x.join(":")).join("|");if(seen.has(key))return;seen.add(key);
-    out.push({type,label,quota:q,runs:[],h:Object.keys(q).reduce((a,t)=>a+sc(+t),0)})};
-  const lab=(t,k)=>`${tn(t)} ${k}`;
+    const tot=Object.values(q).reduce((a,b)=>a+b,0);
+    out.push({type,label,quota:q,runs:[],h:Object.entries(q).reduce((a,[t,k])=>a+sc(+t)*k/tot,0)})};
+  const lab=(t,k)=>`${tn(t)} ${k}`,ord2=(a,b)=>(own[a]||0)>(own[b]||0)||((own[a]||0)===(own[b]||0)&&sc(a)>=sc(b))?[a,b]:[b,a];
   // 1 team: one mega stack + one-offs
-  teams.slice(0,2).forEach(t=>add(1,`Mega ${lab(t,8)} + one-offs`,{[t]:8}));
-  // 2 teams: AFC + NFC combos (bigger side = the one you own more of)
+  teams.slice(0,3).forEach(t=>add(1,`Mega ${lab(t,8)} + one-offs`,{[t]:8}));
+  // 2 teams: AFC + NFC, balanced and lopsided
   const prs=[];for(const a of AF)for(const n of NF)prs.push({a,n,h:sc(a)+sc(n)+(pairSc.get(Math.min(a,n)*32+Math.max(a,n))||0)/mx});
-  prs.sort((x,y)=>y.h-x.h).slice(0,3).forEach(({a,n})=>{const [x,y]=(own[a]||0)>=(own[n]||0)?[a,n]:[n,a],qx=(own[x]||0)>(own[y]||0)+1?6:5,qy=10-qx;
-    add(2,`${lab(x,qx)} + ${lab(y,qy)}`,{[x]:qx,[y]:qy})});
-  // 3 teams: mega + small opposite-conference stacks, and balanced 4/4/3
-  teams.slice(0,2).forEach(t=>{const o=opp(t);if(o.length>=2)add(3,`Mega ${lab(t,6)} + ${conf(o[0])} small ${lab(o[0],3)} · ${lab(o[1],2)}`,{[t]:6,[o[0]]:3,[o[1]]:2})});
-  const tri=[];if(AF.length>=2&&NF.length)tri.push([AF[0],AF[1],NF[0]]);if(NF.length>=2&&AF.length)tri.push([NF[0],NF[1],AF[0]]);
+  prs.sort((x,y)=>y.h-x.h);
+  prs.slice(0,5).forEach(({a,n})=>{const [x,y]=ord2(a,n);add(2,`${lab(x,5)} + ${lab(y,5)}`,{[x]:5,[y]:5})});
+  prs.slice(0,3).forEach(({a,n})=>{const [x,y]=ord2(a,n);add(2,`${lab(x,7)} + ${lab(y,3)}`,{[x]:7,[y]:3})});
+  // 3 teams: a mega stack + two small opposite-conference stacks, and balanced 4/4/3
+  teams.slice(0,3).forEach(t=>{const o=opp(t);
+    if(o.length>=2)add(3,`Mega ${lab(t,6)} + ${conf(o[0])} small ${lab(o[0],3)} · ${lab(o[1],2)}`,{[t]:6,[o[0]]:3,[o[1]]:2});
+    if(o.length>=3)add(3,`Mega ${lab(t,6)} + ${conf(o[0])} small ${lab(o[0],3)} · ${lab(o[2],2)}`,{[t]:6,[o[0]]:3,[o[2]]:2})});
+  const tri=[];
+  for(const [x,y] of [[0,1],[0,2],[1,2]]){if(AF[y]!=null&&NF[0]!=null)tri.push([AF[x],AF[y],NF[0]]);if(NF[y]!=null&&AF[0]!=null)tri.push([NF[x],NF[y],AF[0]])}
   tri.map(x=>x.slice().sort((a,b)=>sc(b)-sc(a))).forEach(([x,y,z])=>add(3,`${lab(x,4)} + ${lab(y,4)} + ${lab(z,3)}`,{[x]:4,[y]:4,[z]:3}));
   // 4 teams: 2 AFC + 2 NFC, 3 each
-  if(AF.length>=2&&NF.length>=2){add(4,`${lab(AF[0],3)} · ${lab(AF[1],3)} + ${lab(NF[0],3)} · ${lab(NF[1],3)}`,{[AF[0]]:3,[AF[1]]:3,[NF[0]]:3,[NF[1]]:3});
-    if(AF.length>=3&&NF.length>=3)add(4,`${lab(AF[0],3)} · ${lab(AF[2],3)} + ${lab(NF[0],3)} · ${lab(NF[2],3)}`,{[AF[0]]:3,[AF[2]]:3,[NF[0]]:3,[NF[2]]:3})}
-  const keep={1:2,2:3,3:3,4:2},cnt={};
-  return out.sort((a,b)=>b.h-a.h).filter(x=>(cnt[x.type]=(cnt[x.type]||0)+1)<=keep[x.type]);
+  for(const [i,j,k,l] of [[0,1,0,1],[0,2,0,1],[0,1,0,2],[0,2,0,2],[1,2,0,1],[0,1,1,2]])
+    if(AF[j]!=null&&NF[l]!=null)add(4,`${lab(AF[i],3)} · ${lab(AF[j],3)} + ${lab(NF[k],3)} · ${lab(NF[l],3)}`,{[AF[i]]:3,[AF[j]]:3,[NF[k]]:3,[NF[l]]:3});
+  // keep ~20: the top 3 of each shape (so every shape gets a fair test), then fill by the quick score
+  out.sort((a,b)=>b.h-a.h);const pick=new Set(),cnt={};
+  for(const x of out)if((cnt[x.type]=(cnt[x.type]||0)+1)<=3)pick.add(x);
+  for(const x of out){if(pick.size>=PLAN_N)break;pick.add(x)}
+  return [...pick];
 }
 function runPlanner(gen,then){
   const B=BOARD;if(gen!==GEN)return;
@@ -821,11 +831,14 @@ function runPlanner(gen,then){
   if(!builds.length){PLAN={ver:B.ver,strategies:[]};renderPlanner();done();return}
   const ctx=rolloutCtx(B),g=gaussFactory(mulberry32(99+B.curPick));
   const ords=Array.from({length:ROLLOUTS},()=>oppOrder(B.avail,g));            // same opponent picks for every build
-  let si=0,ri=0;
+  const half=Math.floor(ROLLOUTS/2),meanU=b=>b.runs.reduce((a,r)=>a+r.U,0)/b.runs.length;
+  // round 1: every candidate, first half of the simulations; round 2: the most promising get the rest
+  let jobs=builds.map(b=>[b,0,half]),ji=0,ri=0,round=1,totalJobs=builds.length*half+PLAN_FINAL*(ROLLOUTS-half),doneJobs=0;
   const step=()=>{if(gen!==GEN)return;const t0=performance.now();
-    while(si<builds.length&&performance.now()-t0<35){builds[si].runs.push(rollout(ctx,ords[ri],null,builds[si]));if(++ri>=ROLLOUTS){ri=0;si++}}
-    $("#planStatus").textContent=si<builds.length?`simulating ${Math.round(100*(si*ROLLOUTS+ri)/(builds.length*ROLLOUTS))}%…`:"";
-    if(si<builds.length)setTimeout(step,0);else{PLAN={ver:B.ver,strategies:builds};renderPlanner();done()}};
+    while(ji<jobs.length&&performance.now()-t0<35){const [b,from,to]=jobs[ji];b.runs.push(rollout(ctx,ords[from+ri],null,b));doneJobs++;if(++ri>=to-from){ri=0;ji++}}
+    if(ji>=jobs.length&&round===1){round=2;builds.sort((a,b)=>meanU(b)-meanU(a));jobs=builds.slice(0,PLAN_FINAL).map(b=>[b,half,ROLLOUTS]);ji=0;ri=0}
+    $("#planStatus").textContent=ji<jobs.length?`simulating ${Math.round(100*doneJobs/totalJobs)}%…`:"";
+    if(ji<jobs.length)setTimeout(step,0);else{PLAN={ver:B.ver,strategies:builds,nCand:builds.length};renderPlanner();done()}};
   PLAN=null;renderPlanner();step();
 }
 
@@ -1065,27 +1078,24 @@ function renderPlanner(){
   const el=$("#planner");
   if(!BOARD){el.innerHTML="";return}
   if(!PLAN||PLAN.ver!==BOARD.ver){el.innerHTML=`<span class="muted">${BOARD.done?"Draft complete.":"Waiting for EV…"}</span>`;return}
-  if(!PLAN.strategies.length){el.innerHTML=`<span class="muted">No buildable teams found.</span>`;return}
+  const fin=PLAN.strategies.filter(s=>s.runs.length===ROLLOUTS);
+  if(!fin.length){el.innerHTML=`<span class="muted">No buildable teams found.</span>`;return}
   const own={};BOARD.mine.forEach(p=>own[p.ti]=(own[p.ti]||0)+1);
-  const rows=PLAN.strategies.map(s=>{const n=s.runs.length,U=s.runs.reduce((a,r)=>a+r.U,0)/n;
+  const rows=fin.map(s=>{const n=s.runs.length,U=s.runs.reduce((a,r)=>a+r.U,0)/n;
     const ready=s.runs.reduce((a,r)=>a+r.ready,0)/n,r1=s.runs.reduce((a,r)=>a+r.r1,0)/n;
     const fc={};s.runs.forEach(r=>{if(r.first)fc[r.first]=(fc[r.first]||0)+1});const f=Object.entries(fc).sort((a,b)=>b[1]-a[1]);
     const plan=Object.entries(s.quota).sort((a,b)=>b[1]-a[1]).map(([t,q])=>`${tname(+t)} ${own[t]||0}→${q}`).join(" · ");
-    return {type:s.type,label:s.label,plan,runs:s.runs,U,ready,r1,firsts:f.slice(0,2).map(([id,c])=>({p:POOL.byId[id],share:c/n}))}});
-  const best=rows.reduce((a,b)=>b.U>a.U?b:a),bR=best.runs;
+    return {type:s.type,label:s.label,plan,runs:s.runs,U,ready,r1,firsts:f.slice(0,2).map(([id,c])=>({p:POOL.byId[id],share:c/n}))}}).sort((a,b)=>b.U-a.U).slice(0,PLAN_SHOW);
+  const best=rows[0],bR=best.runs;
   rows.forEach(r=>{const d=r.runs.map((x,k)=>x.U-bR[k].U),md=d.reduce((a,b)=>a+b,0)/d.length;r.delta=md;r.dse=Math.sqrt(d.reduce((a,b)=>a+(b-md)**2,0)/Math.max(1,d.length-1)/d.length)});
-  const TN={1:"1-team: one mega stack",2:"2-team: two big stacks",3:"3-team: mega + small, or 4/4/3",4:"4-team: four 3-man stacks"};
+  const TN={1:"1-team",2:"2-team",3:"3-team",4:"4-team"};
   const tag=p=>`<span class="ptag" data-act="edit" data-id="${esc(p.id)}"><span class="pos ${p.pos}">${p.pos}</span><span class="nm">${esc(lastName(p.name))}</span><span class="tm">${esc(p.tdk)}</span></span>`;
-  let h=`<table class="compact"><thead><tr><th>Build (exact teams · target players)</th><th class="num">Roster EV</th><th class="num">Final-ready</th><th class="num">R1</th><th>Best pick now</th></tr></thead><tbody>`;
-  for(const ty of [1,2,3,4]){const grp=rows.filter(r=>r.type===ty).sort((a,b)=>b.U-a.U);if(!grp.length)continue;
-    h+=`<tr><td colspan="5" class="subhead">${TN[ty]}${grp[0]===best?' · <span class="good">best overall</span>':""}</td></tr>`;
-    h+=grp.map((r,i)=>`<tr class="${r===best?"best":""}"><td><b>${esc(r.label)}</b><div class="muted sm">Plan: ${esc(r.plan)}</div></td>
-      <td class="num">${r.U.toFixed(2)}${r!==best?`<div class="muted sm" title="Paired gap vs the best build (same opponent picks)">${r.delta.toFixed(2)} ±${r.dse.toFixed(2)}</div>`:""}</td>
+  el.innerHTML=`<table class="compact"><thead><tr><th class="num">#</th><th>Build (exact teams · target players)</th><th class="num">Roster EV</th><th class="num">Final-ready</th><th class="num">R1</th><th>Best pick now</th></tr></thead><tbody>`+
+    rows.map((r,i)=>`<tr class="${i===0?"best":""}"><td class="num">${i+1}</td><td><span class="pill">${TN[r.type]}</span> <b>${esc(r.label)}</b><div class="muted sm">Plan: ${esc(r.plan)}</div></td>
+      <td class="num">${r.U.toFixed(2)}${i?`<div class="muted sm" title="Paired gap vs the best build (same opponent picks)">${r.delta.toFixed(2)} ±${r.dse.toFixed(2)}</div>`:""}</td>
       <td class="num">${pct(r.ready)}</td><td class="num">${r.r1.toFixed(1)}</td>
-      <td>${r.firsts.map(f=>`${tag(f.p)}${f.share<1?` <span class="muted sm">${pct(f.share)}</span>`:""}`).join("<br>")||"–"}</td></tr>`).join("");
-  }
-  h+=`</tbody></table><p class="muted sm" style="margin:6px 0 0">Each build: ${ROLLOUTS} simulated finishes of your draft against the same opponent picks (by ADP). It takes its own teams' players first within your roster rules, and completes the build if picks run short. "Plan" = players you own → target. "Best pick now" = that build's pick this turn.</p>`;
-  el.innerHTML=h;
+      <td>${r.firsts.map(f=>`${tag(f.p)}${f.share<1?` <span class="muted sm">${pct(f.share)}</span>`:""}`).join("<br>")||"–"}</td></tr>`).join("")+
+    `</tbody></table><p class="muted sm" style="margin:6px 0 0">Top ${rows.length} of ${PLAN.nCand} specific builds tested (1- to 4-team, from your teams plus the most buildable teams left). All builds get ${Math.floor(ROLLOUTS/2)} simulated finishes, and the best ${PLAN_FINAL} get ${ROLLOUTS}, all against the same opponent picks (by ADP). "Plan" = players you own → target. "Best pick now" = that build's pick this turn.</p>`;
 }
 function renderTeams(){
   const order=D.teams.map((t,i)=>i).sort((a,b)=>D.teams[a].conf.localeCompare(D.teams[b].conf)||SIM.team[b].p-SIM.team[a].p||SIM.team[b].round[3]-SIM.team[a].round[3]);
