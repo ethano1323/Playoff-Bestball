@@ -33,8 +33,13 @@ nav button.on{border-bottom-color:var(--acc);color:var(--ink);font-weight:600}
 main{padding:12px 16px}
 .tab{display:none}.tab.on{display:block}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:12px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) clamp(380px,29vw,620px);gap:12px;align-items:start}
-@media(max-width:1000px){.grid{grid-template-columns:1fr}}
+.layout{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:12px;align-items:start}
+.layout>.main{min-width:0}
+.layout>.main>.card:not(:first-child){width:0;min-width:100%}   /* follow the board's width, never set it */
+.sides{display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr);gap:12px;align-items:start;min-width:0}
+#board{width:auto}
+@media(max-width:1750px){.sides{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1250px){.layout{grid-template-columns:minmax(0,1fr)}#board{width:100%}}
 .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .bar label{color:var(--mute)}
 .big{font-size:17px;font-weight:650}
@@ -82,9 +87,11 @@ code{background:var(--field);border:1px solid var(--line);border-radius:4px;padd
 details summary{cursor:pointer;font-weight:600;padding:4px 0}
 details.card>summary{font-size:16px;font-weight:650;padding:0 0 6px}
 details.card:not([open])>summary{padding:0}
-.side .card{margin-bottom:10px}
+.sides .card{margin-bottom:10px}
 table.compact td,table.compact th{padding:3px 5px}
 table.compact td{white-space:normal}
+table.compact td.num,#targets td>b,#paths td:first-child{white-space:nowrap}
+.sides details.card{overflow-x:auto}
 tr.best td{background:#13301f}
 tbody tr.best:hover td{background:#173a26}
 td.subhead{background:var(--head);color:var(--mute);font-weight:600;font-size:13px}
@@ -120,8 +127,8 @@ p.sm{margin:0 0 6px}
     <button id="reset">Reset draft</button>
   </div>
   <div id="noAdp" class="card warn" style="display:none">Upload your DraftKings ADP CSV (columns: <b>Name, Position, ADP, Team</b>) with the button at the top right, or click <b>Example ADP</b> to try the tool with a made-up list.</div>
-  <div class="grid">
-    <div>
+  <div class="layout">
+    <div class="main">
       <div class="card">
         <div class="bar" style="margin-bottom:8px">
           <div class="chips" id="posChips"></div>
@@ -144,8 +151,12 @@ p.sm{margin:0 0 6px}
           <div class="scroll" style="max-height:40vh"><table id="goneTbl"><tbody></tbody></table></div>
         </details>
       </div>
+      <details class="card" open><summary>Pick log</summary>
+        <div id="pickLog"></div>
+      </details>
     </div>
-    <div class="side">
+    <div class="sides">
+    <div class="sideA">
       <details class="card roster" open><summary>My roster <span class="muted" id="rosterCount"></span></summary>
         <div id="rosterList"></div>
         <h3>Teams I own</h3>
@@ -155,6 +166,11 @@ p.sm{margin:0 0 6px}
         <p class="muted sm">Best value available at each position now vs. the expected best at your next pick, given who ADP says will be gone.</p>
         <div id="posEV"></div>
       </details>
+      <details class="card" open><summary>Round outlook &amp; final-round range</summary>
+        <div id="outlook"></div>
+      </details>
+    </div>
+    <div class="sideB">
       <details class="card" open><summary>Build planner <span class="muted" id="planStatus"></span></summary>
         <p class="muted sm">Simulates the rest of your draft (opponents pick by ADP) under each build, then scores the finished roster. <b>Roster EV</b> is the same value scale as the board.</p>
         <div id="planner"></div>
@@ -163,18 +179,13 @@ p.sm{margin:0 0 6px}
         <p class="muted sm">If you commit to an AFC + NFC pair from here: the players ADP says you can still get at your picks, and your Super Bowl lineup if that matchup happens. Ranked by chance × leverage × final-round value.</p>
         <div id="targets"></div>
       </details>
-      <details class="card" open><summary>Round outlook &amp; final-round range</summary>
-        <div id="outlook"></div>
-      </details>
-      <details class="card"><summary>Your Super Bowl paths</summary>
+      <details class="card" open><summary>Your Super Bowl paths</summary>
         <div id="paths"></div>
       </details>
-      <details class="card"><summary>Team stacks</summary>
+      <details class="card" open><summary>Team stacks</summary>
         <div id="stacks"></div>
       </details>
-      <details class="card"><summary>Pick log</summary>
-        <div id="pickLog"></div>
-      </details>
+    </div>
     </div>
   </div>
 </section>
@@ -281,6 +292,7 @@ function parseCSV(text){
 const nflTeam=t=>{t=String(t||"").toUpperCase().trim();return DK2NFL[t]||t};
 const dkTeam=t=>NFL2DK[t]||t;
 const tname=i=>dkTeam(D.team_order[i]);
+const lastName=n=>String(n).replace(/\s+(Jr\.?|Sr\.?|II|III|IV|V)$/i,"").split(" ").pop();
 function pickNo(slot,k,T){return k%2===1?(k-1)*T+slot:k*T-slot+1}
 const adpSd=a=>Math.max(2.5,0.22*a);
 const pAvailAt=(p,pick)=>1-Phi((pick-p.adp)/adpSd(p.adp));
@@ -843,7 +855,7 @@ function renderSide(B){
     teams.map(t=>{const mineN=B.mine.filter(p=>p.ti===t).length;
       const nxt=B.nextPick?B.vis.filter(p=>p.ti===t).map(p=>[p,pAvailAt(p,B.nextPick)]).filter(x=>x[1]>=0.5).sort((a,b)=>b[0].mu-a[0].mu).slice(0,3):[];
       return `<tr><td><b>${esc(tname(t))}</b></td><td class="num">${pct(SIM.team[t].round[3])}</td><td class="num">${EXPO?EXPO[t].toFixed(1):"–"}</td><td class="num">${mineN||""}</td>
-       <td class="muted">${nxt.map(([p,a])=>`<span class="pos ${p.pos}" style="min-width:0;font-size:11px">${p.pos}</span> ${esc(p.name.split(" ").slice(-1)[0])} ${pct(a)}`).join(" · ")||"–"}</td></tr>`}).join("")+`</tbody></table>`;
+       <td class="muted">${nxt.map(([p,a])=>`<span class="pos ${p.pos}" style="min-width:0;font-size:11px">${p.pos}</span> ${esc(lastName(p.name))} ${pct(a)}`).join(" · ")||"–"}</td></tr>`}).join("")+`</tbody></table>`;
   // pick log
   $("#pickLog").innerHTML=ST.log.length?`<table class="compact"><thead><tr><th>Pick</th><th>Player</th><th class="num">Rank</th><th class="num">EV</th><th class="num">Now+</th></tr></thead><tbody>`+
     ST.log.map(l=>{const p=POOL.byId[l.id];return p?`<tr><td>#${l.pick}</td><td>${ptag(p)}</td><td class="num">${l.rank??"–"}</td><td class="num">${l.ev!=null?l.ev.toFixed(2):"–"}</td><td class="num">${l.val!=null?l.val.toFixed(2):"–"}</td></tr>`:""}).join("")+`</tbody></table>`
@@ -873,7 +885,7 @@ function renderPlanner(){
     return {name:s.name,U,se,ready,r1,first:f?POOL.byId[f[0]]:null,firstShare:f?f[1]/n:0,typical:typical?typical[0]:""}}).sort((a,b)=>b.U-a.U);
   el.innerHTML=`<table class="compact"><thead><tr><th>Build</th><th class="num">Roster EV</th><th class="num">Final-ready</th><th class="num">R1 starters</th><th>Take now</th></tr></thead><tbody>`+
     rows.map((r,i)=>`<tr class="${i===0?"best":""}"><td><b>${esc(r.name)}</b><div class="muted sm">${esc(r.typical)}</div></td><td class="num">${r.U.toFixed(2)} <span class="muted sm">±${r.se.toFixed(2)}</span></td>
-      <td class="num">${pct(r.ready)}</td><td class="num">${r.r1.toFixed(1)}</td><td>${r.first?`<span class="ptag" data-act="edit" data-id="${esc(r.first.id)}"><span class="pos ${r.first.pos}">${r.first.pos}</span><span class="nm">${esc(r.first.name.split(" ").slice(-1)[0])}</span></span>${r.firstShare<1?` <span class="muted sm">${pct(r.firstShare)}</span>`:""}`:"–"}</td></tr>`).join("")+`</tbody></table>
+      <td class="num">${pct(r.ready)}</td><td class="num">${r.r1.toFixed(1)}</td><td>${r.first?`<span class="ptag" data-act="edit" data-id="${esc(r.first.id)}"><span class="pos ${r.first.pos}">${r.first.pos}</span><span class="nm">${esc(lastName(r.first.name))}</span></span>${r.firstShare<1?` <span class="muted sm">${pct(r.firstShare)}</span>`:""}`:"–"}</td></tr>`).join("")+`</tbody></table>
     <p class="muted sm" style="margin:6px 0 0">${ROLLOUTS} simulated finishes per build. Differences smaller than the ± range are noise. "Take now" = the plan's most common pick right now.</p>`;
 }
 function renderTeams(){
