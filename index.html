@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>DK Playoff Best Ball Draft Assistant</title>
+<title>Playoff Best Ball Draft Assistant</title>
 <style>
 :root{color-scheme:dark;--bg:#121417;--card:#1b1e23;--head:#20242a;--ink:#e6e8eb;--mute:#9aa3b2;--line:#2e333b;--acc:#3b82f6;
  --qb:#e5484d;--rb:#2f9e5b;--wr:#f2c200;--te:#3e63dd;--gone:#0b0c0e;--maybe:#3a3010;--field:#0f1114;--btn:#262a31;}
@@ -81,6 +81,9 @@ tr.edit td,tr.edit:hover td{background:#1f2630;white-space:normal}
 .good{color:#4ade80}.bad{color:#ff6b70}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chip{border:1px solid #3a404a;border-radius:14px;padding:2px 11px;cursor:pointer;background:var(--btn);font-size:14px}
+.siteSw{display:inline-flex;border:1px solid #3a404a;border-radius:8px;overflow:hidden;margin-left:6px}
+.siteSw button{border:0;border-radius:0;padding:4px 12px;background:var(--btn)}
+.siteSw button.on{background:var(--ink);color:#121417;font-weight:700}
 .chip.on{background:var(--ink);color:#121417;border-color:var(--ink)}
 .roster .row{display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px dashed var(--line)}
 .roster .row .pk{width:38px;color:var(--mute);font-size:12.5px}
@@ -119,7 +122,8 @@ p.sm{margin:0 0 6px}
 </head>
 <body>
 <header>
-  <h1>DK NFL Playoff Best Ball · Draft Assistant</h1>
+  <h1><span class="sname">DK</span> NFL Playoff Best Ball · Draft Assistant</h1>
+  <span class="siteSw" title="Each site keeps its own ADP file, draft, settings and saved drafts"><button data-site="dk">DraftKings</button><button data-site="ud">Underdog</button></span>
   <span class="meta" id="meta">Loading data…</span>
   <span class="sp"></span>
   <label style="color:#aab3c2">ADP CSV <input type="file" id="adpFile" accept=".csv,text/csv" style="color:#aab3c2;width:190px"></label>
@@ -146,7 +150,7 @@ p.sm{margin:0 0 6px}
     <button id="saveDraft" title="Save this roster to My Drafts">Save to My Drafts</button>
     <button id="reset">Reset draft</button>
   </div>
-  <div id="noAdp" class="card warn" style="display:none">Upload your DraftKings ADP CSV (columns: <b>Name, Position, ADP, Team</b>) with the button at the top right, or click <b>Example ADP</b> to try the tool with a made-up list.</div>
+  <div id="noAdp" class="card warn" style="display:none"><span class="adpHelp">Upload your DraftKings ADP CSV (columns: <b>Name, Position, ADP, Team</b>)</span> with the button at the top right, or click <b>Example ADP</b> to try the tool with a made-up list.</div>
   <div class="layout">
     <div class="main">
       <div class="card">
@@ -160,7 +164,7 @@ p.sm{margin:0 0 6px}
           <table id="board"><thead><tr>
             <th class="num">#</th><th>Player</th><th class="num">ADP</th><th class="num" title="Where the market ranks him (ADP order among available players) minus where the model ranks him. + green = model likes him more than ADP, − red = less">vs ADP</th><th class="num" title="Projected DK points per playoff game (teammate-aware)">Proj</th><th>Health</th>
             <th>Team path</th><th>Fit</th>
-            <th class="num" title="Draft EV: value of your FINISHED 12-man roster if you take him now. 12 simulated finishes of the draft (opponents pick by ADP, same picks for every candidate). Counts what this pick costs you later: a backup QB/TE that steals a WR/RB pick, or a team you can no longer complete">Draft EV</th>
+            <th class="num" title="Draft EV: value of your FINISHED roster if you take him now. 12 simulated finishes of the draft (opponents pick by ADP, same picks for every candidate). Counts what this pick costs you later: a backup QB/TE that steals a WR/RB pick, or a team you can no longer complete">Draft EV</th>
             <th class="num" title="Value now + expected best value at your next pick (who's left simulated from ADP)">2-pick</th>
             <th class="num" title="Value he adds to your roster right now (this pick only)">Now+</th>
             <th class="num" title="Chance he is gone before your next pick, from ADP">Gone next</th><th></th></tr></thead><tbody></tbody></table>
@@ -211,7 +215,7 @@ p.sm{margin:0 0 6px}
   </div>
   <details class="card desc" open><summary>Descriptions</summary>
     <div class="desc-grid">
-      <div><h3>Rankings</h3><p><b>Draft EV</b> = value of your finished 12-man roster if you take him now. The rest of your draft is simulated 10× (opponents pick by ADP, same picks for every candidate), following the best build that includes his team. Hover it for the gap to the best pick, the plan used and the finished roster shape. Grey <b>~</b> numbers are estimated from 2-pick EV (calibrated on the simulated ones), so the whole board sorts on one scale. <b>2-pick</b> = value now + expected best value at your next pick. <b>Now+</b> = value added by this pick alone. <b>Gone next</b> = chance he's gone before your next pick. <b>↓</b> next to ADP = past his ADP (may already be gone). <b>vs ADP</b> = where the market ranks him (ADP order among available players) minus where the model ranks him: + green = the model likes him more than ADP does, − red = less. <b>BYE</b> = his team's chance of the 1 seed (Wild Card bye, so 0 points in DK Round 1). <b>Green rows</b> = a Best Build's pick right now ("Build #1" etc.). Tags in Fit: <i>Stack</i>, <i>Same conf</i>, <i>no QB</i> (team has no starting QB left for you), <i>backup</i> (backup QB, counts only when the starter is out), <i>covered / full / need</i> (position rules), <i>5th stack / team #7 / 7th TEAM</i> (team limits). Blocked players sink to the bottom.</p></div>
+      <div><h3>Rankings</h3><p><b>Draft EV</b> = value of your finished <span class="srounds">12</span>-man roster if you take him now. The rest of your draft is simulated 10× (opponents pick by ADP, same picks for every candidate), following the best build that includes his team. Hover it for the gap to the best pick, the plan used and the finished roster shape. Grey <b>~</b> numbers are estimated from 2-pick EV (calibrated on the simulated ones), so the whole board sorts on one scale. <b>2-pick</b> = value now + expected best value at your next pick. <b>Now+</b> = value added by this pick alone. <b>Gone next</b> = chance he's gone before your next pick. <b>↓</b> next to ADP = past his ADP (may already be gone). <b>vs ADP</b> = where the market ranks him (ADP order among available players) minus where the model ranks him: + green = the model likes him more than ADP does, − red = less. <b>BYE</b> = his team's chance of the 1 seed (Wild Card bye, so 0 points in DK Round 1). <b>Green rows</b> = a Best Build's pick right now ("Build #1" etc.). Tags in Fit: <i>Stack</i>, <i>Same conf</i>, <i>no QB</i> (team has no starting QB left for you), <i>backup</i> (backup QB, counts only when the starter is out), <i>covered / full / need</i> (position rules), <i>5th stack / team #7 / 7th TEAM</i> (team limits). Blocked players sink to the bottom.</p></div>
       <div><h3>Likely taken &amp; Pick log</h3><p>Auto drops (newest first) happen only once the current pick passes ADP + max(14 picks, 50% of ADP). <b>Marked taken</b> players sit at the bottom. Click <b>Still there</b> if one falls to you. The pick log keeps the model's rank and values at the time of each of your picks.</p></div>
       <div><h3>My roster · Position capital</h3><p>Each pick counts by round (R1–2 = 1, R3–4 = .75, R5–6 = .5, R7–8 = .3, R9+ = .15) against how many of that position can start at once (QB 1, RB 2, WR 3, TE 1). At 85% the position is <b>covered</b>: no more there beyond your minimum (Settings → Roster rules).</p></div>
       <div><h3>Position EV</h3><p>Best value at each position now vs. the expected best at your next pick (who's left simulated from ADP). <b>Draft EV</b> = finished-roster value if you take the best player at that position now. <b>Wait cost</b> = what waiting until your next pick loses; rows are sorted by it, so the position that drops off hardest is on top. <b>Likely next</b> = the player most often still there at your next pick.</p></div>
@@ -284,16 +288,17 @@ p.sm{margin:0 0 6px}
       <label>ADP weight <input type="number" id="rkAdp" min="0" max="100" step="5" style="width:64px"> %</label>
       <button id="rkRun" class="pri">Rank players</button>
       <span class="sp" style="flex:1"></span>
-      <button id="rkDlDK" disabled>Download DK-format CSV</button>
+      <button id="rkUseAdp" style="display:none" title="Underdog's rankings download has the player IDs, so the file you uploaded for ADP works here too">Use my ADP file</button>
+      <button id="rkDlDK" disabled>Download <span class="sshort">DK</span>-format CSV</button>
       <button id="rkDlFull" disabled>Download detailed CSV</button>
     </div>
     <div id="rkMsg" class="muted" style="margin-top:8px"></div>
   </div>
   <div class="card"><div class="scroll" style="max-height:70vh"><div id="rkTable"></div></div></div>
   <details class="card desc" open><summary>Descriptions</summary><div class="desc-grid">
-    <div><h3>Input</h3><p>A CSV with DraftKings player IDs in the first column: <b>ID, Name, Position, ADP, Team</b>. A header row is optional. If you have one, columns are matched by name (id, name/player, pos/position, adp, team), so the order can differ. Team uses DK abbreviations (LAR, JAX, WAS… are fine).</p></div>
+    <div><h3>Input</h3><p><b>Underdog:</b> Underdog's rankings CSV exactly as downloaded (Rankings → CSV Upload/Download), or click <b>Use my ADP file</b>; it's the same file. <b>DraftKings:</b> a CSV with DraftKings player IDs in the first column: <b>ID, Name, Position, ADP, Team</b>. A header row is optional. If you have one, columns are matched by name (id, name/player, pos/position, adp, team), so the order can differ. Team uses DK abbreviations (LAR, JAX, WAS… are fine).</p></div>
     <div><h3>How players are ranked</h3><p>The board's pre-draft logic at your first pick: each player's value to an empty roster. That includes teammate-aware projections, health, playoff and bye odds, matchup scaling, Super Bowl ceiling and correlation, and price vs. chances (leverage from this file's ADP). It's blended with ADP by the <b>ADP weight</b> (defaults to your Settings ADP anchor). Your player overrides (projection, health) apply. Teams below "Hide teams below" and out-for-season players go to the bottom in ADP order. Rows that aren't QB/RB/WR/TE or can't be read stay at the end in their original order.</p></div>
-    <div><h3>Downloads</h3><p><b>DK-format CSV</b> = your file's exact columns and header, rows re-ordered by the model's rank (use this to upload rankings). <b>Detailed CSV</b> = Rank, ID, Name, Position, Team, ADP, model value, projection, health, Super Bowl %, 1-seed (bye) %, vs ADP and price-vs-chances ratio.</p></div>
+    <div><h3>Downloads</h3><p><b>DK- / UD-format CSV</b> = your file's exact columns, header and every row, re-ordered by the model's rank (upload it back to the site: on Underdog, Rankings → CSV Upload/Download → Upload; the <b>id</b> column is what Underdog reads). <b>Detailed CSV</b> = Rank, ID, Name, Position, Team, ADP, model value, projection, health, Super Bowl %, 1-seed (bye) %, vs ADP and price-vs-chances ratio.</p></div>
     <div><h3>Note</h3><p>These are static pre-draft rankings. They can't follow your stacks once the draft starts; the Draft tab does that. Ranking uses this file as the player pool for a moment, then your Draft tab board is restored unchanged.</p></div>
   </div></details>
 </section>
@@ -301,6 +306,7 @@ p.sm{margin:0 0 6px}
 <section class="tab" id="tab-help">
   <div class="card" style="max-width:960px">
     <h2>How the ranking works</h2>
+    <p><b>Two sites, one model.</b> The DraftKings / Underdog switch at the top swaps the contest rules and keeps a separate ADP file, draft, settings and saved drafts for each. <b>DraftKings:</b> 6 drafters × 12 rounds, lineup QB, RB, WR, WR, TE, FLEX; full PPR with 3-point yardage bonuses. <b>Underdog:</b> 6 drafters × 10 rounds, lineup QB, RB, W/T, W/T, FLEX (TEs are just pass catchers, no TE slot); half PPR, no bonuses, fumble −2. Points reset each round on both. Everything below applies to both; "R1" etc. are the four playoff weeks.</p>
     <ol>
       <li><b>Simulated brackets.</b> Each simulation is one possible playoff: its seeds (from simulating the rest of the regular season), then who wins each game. DK R1 = Wild Card (1 seeds have a bye and score 0), R2 = Divisional, R3 = Conference Championship, R4 = Super Bowl.</li>
       <li><b>Teammate-aware projections.</b> Each player's DK points per game come from the games that match the expected playoff lineup. When a key teammate at an overlapping position is expected back, games he missed count less. When he's expected out, they count more. Overlaps: RB↔RB, WR/TE↔WR/TE, and the starting QB↔everyone. Games far from his usual snap share count less (role changes), and recent games count more. If someone only produced without a teammate who is returning, he's treated as a fill-in. Click a name to see exactly which teammates drive his number.</li>
@@ -336,9 +342,28 @@ const ND=256, ND_FAST=64, NS_FAST=1200, A_DRAWS=200, LOOK_K=24, ROLLOUTS=8, FD_K
 const FILLIN={QB:0.05,RB:0.45,WR:0.6,TE:0.5};       // share of output a fill-in keeps when the starter returns
 const KEYSNAP={QB:0.6,RB:0.35,WR:0.45,TE:0.45};     // avg snap share that makes a teammate "key"
 const MATCHUP_PER_PT=0.023;                          // ~0.5 implied pts per point of margin / ~22 team pts
-const DEFAULT_SETTINGS={w:[15,10,25,50],thr:75,lev:75,matchup:1,look:1,cutMin:14,cutPct:50,adpStart:15,adpEnd:0,hideBelow:0.1,teams:6,rounds:12,
-  posMin:{QB:2,RB:2,WR:4,TE:2},posMax:{QB:2,RB:4,WR:6,TE:2},maxStacks:4,maxTeams:6,maxPerTeam:6,sbw:60};
-const SETTINGS_VER=4, KEY="dkpbb_v1";
+/* ============================== site (DraftKings / Underdog) ============================== */
+/* Everything that differs between the two sites lives here. Each site keeps its own ADP, draft, settings and saved drafts. */
+const SITE=(()=>{let q=null;try{q=new URLSearchParams(location.search).get("site")}catch(e){}
+  if(q==="ud"||q==="dk"){try{localStorage.setItem("pbb_site",q)}catch(e){}return q}
+  try{return localStorage.getItem("pbb_site")==="ud"?"ud":"dk"}catch(e){return "dk"}})();
+const SITES={
+  dk:{name:"DraftKings",short:"DK",key:"dkpbb_v1",nStart:6,lineupTxt:"QB, RB, WR, WR, TE, FLEX",scoring:"full PPR, +3 at 300 pass / 100 rush / 100 rec yds, fumble −1",
+    START:{QB:1,RB:2,WR:3,TE:1},USEFUL:{QB:10,RB:7,WR:6,TE:5},
+    // build shapes: 1 team, 2 teams (balanced, lopsided), 3 teams (mega + 2 small, balanced), 4 teams
+    shapes:{mega:6,two:[[5,5],[6,4]],three:[6,3,2],tri:[4,4,3],four:[3,3,3,3]},
+    defaults:{w:[15,10,25,50],rounds:12,posMin:{QB:2,RB:2,WR:4,TE:2},posMax:{QB:2,RB:4,WR:6,TE:2},maxStacks:4,maxTeams:6,maxPerTeam:6,adv:[[1,6],[1,6],[1,6]]}},
+  ud:{name:"Underdog",short:"UD",key:"udpbb_v1",nStart:5,lineupTxt:"QB, RB, W/T, W/T, FLEX",scoring:"half PPR, no yardage bonuses, fumble −2",
+    START:{QB:1,RB:1.5,WR:2.5},USEFUL:{QB:10,RB:6,WR:5},
+    shapes:{mega:5,two:[[4,4],[5,4]],three:[5,3,2],tri:[4,3,3],four:[3,2,3,2]},
+    defaults:{w:[11,11,28,50],rounds:10,posMin:{QB:2,RB:2,WR:4},posMax:{QB:2,RB:4,WR:6},maxStacks:4,maxTeams:6,maxPerTeam:5,adv:[[2,6],[2,14],[1,8]]}}};
+const SC=SITES[SITE],UD=SITE==="ud";
+if(UD){delete POSI.TE}                                // Underdog: WR and TE are one position (W/T); a TE keeps his blue tag
+const plab=pos=>UD&&pos==="WR"?"W/T":pos;              // position label in position-level tables
+const dpos=p=>p.dpos||p.pos;                           // the player's real position (for tags)
+const DEFAULT_SETTINGS=Object.assign({w:[15,10,25,50],thr:75,lev:75,matchup:1,look:1,cutMin:14,cutPct:50,adpStart:15,adpEnd:0,hideBelow:0.1,teams:6,rounds:12,
+  posMin:{QB:2,RB:2,WR:4,TE:2},posMax:{QB:2,RB:4,WR:6,TE:2},maxStacks:4,maxTeams:6,maxPerTeam:6,sbw:60},JSON.parse(JSON.stringify(SC.defaults)));
+const SETTINGS_VER=4, KEY=SC.key;
 const ROUTE_PULL=0.2, AUTO_PULL=0.35;   // build routes / your own started stacks: take the stack player unless worth < 20% / 35% of the best pick     // a route takes its own team's best player unless he's worth < 20% of the best pick overall
 
 /* ============================== state ============================== */
@@ -353,8 +378,9 @@ function loadState(){
   if(s.settingsVer===SETTINGS_VER)st.settings=Object.assign({},DEFAULT_SETTINGS,old);
   else if(s.settingsVer===2||s.settingsVer===3){st.settings=Object.assign({},DEFAULT_SETTINGS,old);if(!old.adpStart)st.settings.adpStart=DEFAULT_SETTINGS.adpStart;
     st.settings.thr=DEFAULT_SETTINGS.thr;st.settings.lev=DEFAULT_SETTINGS.lev}            // bar + leverage changed meaning in v4
-  else st.settings=Object.assign({},DEFAULT_SETTINGS,{teams:old.teams||6,rounds:old.rounds||12});
+  else st.settings=Object.assign({},DEFAULT_SETTINGS,{teams:old.teams||6,rounds:old.rounds||DEFAULT_SETTINGS.rounds});
   st.settings.posMin=Object.assign({},DEFAULT_SETTINGS.posMin,st.settings.posMin||{});st.settings.posMax=Object.assign({},DEFAULT_SETTINGS.posMax,st.settings.posMax||{});
+  if(!Array.isArray(st.settings.adv)||st.settings.adv.length!==3)st.settings.adv=JSON.parse(JSON.stringify(DEFAULT_SETTINGS.adv));
   st.settingsVer=SETTINGS_VER;if(!Array.isArray(st.log))st.log=[];
   return st;
 }
@@ -374,6 +400,7 @@ function gaussFactory(rng){let spare=null;return()=>{if(spare!==null){const v=sp
   let u=0;while(u===0)u=rng();const v=rng(),r=Math.sqrt(-2*Math.log(u)),t=2*Math.PI*v;spare=r*Math.sin(t);return r*Math.cos(t)}}
 function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
 function parseCSV(text){
+  text=String(text).replace(/^\uFEFF/,"");
   const rows=[];let row=[],cur="",q=false;
   for(let i=0;i<text.length;i++){const c=text[i];
     if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
@@ -394,11 +421,25 @@ const pAvailAt=(p,pick)=>1-Phi((pick-p.adp)/adpSd(p.adp));
 function normW(){const t=ST.settings.w.reduce((a,b)=>a+b,0)||1;return ST.settings.w.map(x=>x/t)}
 
 /* ============================== data ============================== */
+function applySite(){
+  document.querySelectorAll(".siteSw button").forEach(b=>b.classList.toggle("on",b.dataset.site===SITE));
+  document.querySelectorAll(".sname").forEach(e=>e.textContent=SC.name);
+  document.querySelectorAll(".sshort").forEach(e=>e.textContent=SC.short);
+  document.querySelectorAll(".srounds").forEach(e=>e.textContent=ST.settings.rounds);
+  document.title=`${SC.name} Playoff Best Ball Draft Assistant`;
+  if(UD){document.querySelectorAll(".adpHelp").forEach(e=>e.innerHTML="Upload Underdog's rankings CSV as-is (Rankings → CSV Upload/Download → Download; it has <b>id, firstName, lastName, adp, slotName, teamName</b>)");
+    $("#rkUseAdp").style.display="";$("#exampleAdp").style.display="none"}
+  document.querySelectorAll("[data-site]").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.site===SITE)return;save();
+    try{localStorage.setItem("pbb_site",b.dataset.site)}catch(e){}
+    const u=new URL(location.href);u.searchParams.delete("site");location.href=u.toString()}));
+}
 async function init(){
+  applySite();
   try{const r=await fetch("data/data.json",{cache:"no-cache"});D=await r.json()}
   catch(e){$("#meta").textContent="Could not load data/data.json. Run the GitHub Action, then hard-refresh.";return}
   if(!D.fits)D.fits={cv:{QB:.48,RB:.58,WR:.64,TE:.66},alpha:{WR1:.35,WR2:.36,WR3:.32,TE1:.31,RB1:.1}};
   if(!D.team_margin)D.team_margin={};
+  if(UD)toUnderdogScoring();
   D.tIdx={};D.team_order.forEach((t,i)=>D.tIdx[t]=i);
   D.byKey={};D.byKeyTeam={};D.byId={};D.teamPlayers={};
   for(const p of D.players){(D.byKey[p.key]=D.byKey[p.key]||[]).push(p);D.byKeyTeam[p.key+"|"+p.team]=p;D.byId[p.id]=p;
@@ -409,11 +450,22 @@ async function init(){
   // shared team-level random draws (common random numbers keep rankings stable)
   TEAMLAT=new Float32Array(32*6*ND);const g=gaussFactory(mulberry32(424242));for(let i=0;i<TEAMLAT.length;i++)TEAMLAT[i]=g();
   $("#meta").textContent=`Data ${D.updated} · ${D.season} season through week ${D.through_week} · `+
-    (D.field_set?"playoff field set":`${D.weeks_to_wc} reg-season week(s) left`)+` · ${N.toLocaleString()} sims`;
+    (D.field_set?"playoff field set":`${D.weeks_to_wc} reg-season week(s) left`)+` · ${N.toLocaleString()} sims · ${SC.short} scoring`+
+    (UD&&D.udMissing?" (estimated: run the GitHub Action once for exact Underdog points)":"");
   $("#nsims").textContent=N.toLocaleString();
   buildControls();
   if(ST.adpCsv)buildPool(ST.adpCsv);
   simulate();renderTeams();renderSettings();changed();
+}
+/* Underdog: swap every DK number for its Underdog (half PPR) twin. Older data files without them get a rough conversion. */
+function toUnderdogScoring(){
+  D.udMissing=!D.players.some(p=>p.proj_ud!=null);
+  if(D.fits_ud)D.fits=D.fits_ud;
+  const fac={QB:0.96,RB:0.88,WR:0.8,TE:0.82},cv=v=>v==null?null:+v;
+  for(const p of D.players){const f=fac[p.pos]||0.85;
+    if(p.g)p.g=p.g.map(r=>[r[0],r.length>4&&r[4]!=null?r[4]:+(r[1]*f).toFixed(1),r[2],r[3]]);
+    if(D.udMissing){["proj","dk_season","dk_l4","dk_prior","prior_sd"].forEach(k=>{if(p[k]!=null)p[k]=+(p[k]*f).toFixed(2)})}
+    else{p.proj=cv(p.proj_ud)??p.proj;p.dk_season=cv(p.ud_season);p.dk_l4=cv(p.ud_l4);p.dk_prior=cv(p.ud_prior);p.prior_sd=cv(p.prior_sd_ud)}}
 }
 function dpInfo(dp){
   if(dp._i)return dp._i;const byTeam={};
@@ -421,24 +473,26 @@ function dpInfo(dp){
   for(const t in byTeam){const o=byTeam[t];o.avgSnap=o.ns?o.snap/o.ns:null}
   return dp._i={byTeam};
 }
-function buildPool(text){
-  const rows=parseCSV(text);
-  if(rows.length&&isNaN(parseFloat(rows[0][2])))rows.shift();
-  const seen=new Set();POOL=[];D.poolByDataId={};
+function buildPool(src){
+  const rows=typeof src==="string"?readPlayerCSV(src,false).rows:src;
+  const seen=new Set(),noAdpAt=ST.settings.teams*ST.settings.rounds+10;POOL=[];D.poolByDataId={};
   for(const r of rows){
-    const name=r[0],pos=(r[1]||"").toUpperCase().replace(/[^A-Z]/g,""),adp=parseFloat(r[2]),tdk=(r[3]||"").toUpperCase();
-    if(!name||!(pos in POSI)||isNaN(adp))continue;
+    const {name,pos,dpos:real}=r;let adp=r.adp,tdk=r.tdk;
+    if(!name||!(pos in POSI)||!tdk)continue;
     const team=nflTeam(tdk),key=normName(name),id=key+"|"+team;
-    if(seen.has(id))continue;seen.add(id);
+    if(seen.has(id))continue;
     let m=D.byKeyTeam[id];
-    if(!m&&D.byKey[key]){const c=D.byKey[key].filter(p=>p.pos===pos);if(c.length===1)m=c[0]}
+    if(!m&&D.byKey[key]){const c=D.byKey[key].filter(p=>p.pos===real);if(c.length===1)m=c[0]}
     if(!m){const parts=key.split(" ");if(parts.length>2)m=D.byKeyTeam[parts[0]+" "+parts[parts.length-1]+"|"+team]}
-    const p={id,name,pos,posi:POSI[pos],adp,tdk:tdk||dkTeam(team),team,ti:D.tIdx[team],data:m||null};
+    // no ADP (never drafted): keep him only if he's a real contributor; he's always available and the field never takes him
+    let noAdp=false;if(isNaN(adp)){if(!m||!(m.proj>=USEFUL[pos]))continue;adp=noAdpAt;noAdp=true}
+    seen.add(id);
+    const p={id,name,pos,posi:POSI[pos],dpos:real!==pos?real:undefined,adp,noAdp,tdk:tdk||dkTeam(team),team,ti:D.tIdx[team],data:m||null};
     POOL.push(p);if(m)D.poolByDataId[m.id]=p;
   }
   POOL.sort((a,b)=>a.adp-b.adp);
   const fb={};
-  for(const pos in POSI){const v=POOL.filter(p=>p.pos===pos&&p.data).map(p=>p.data.proj).sort((a,b)=>a-b);fb[pos]=v.length?v[Math.floor(v.length*0.3)]:8}
+  for(const pos in POSI){const v=POOL.filter(p=>p.pos===pos&&p.data&&!p.noAdp).map(p=>p.data.proj).sort((a,b)=>a-b);fb[pos]=v.length?v[Math.floor(v.length*0.2)]:8}   // no stats match: a low-end player at his position
   POOL.forEach(p=>p.fallback=fb[p.pos]);
   POOL.byId={};POOL.forEach(p=>POOL.byId[p.id]=p);
 }
@@ -530,7 +584,7 @@ function starterQB(team,aOf){
 function assignSlots(){
   const byTeam={};
   const add=(t,o)=>(byTeam[t]=byTeam[t]||[]).push(o);
-  for(const p of POOL){p.slot=null;if(p.ti!=null)add(p.team,{pos:p.pos,mu:p.backup?0:p.mu*(p.av[3]>=0.5?1:0),pp:p})}
+  for(const p of POOL){p.slot=null;if(p.ti!=null)add(p.team,{pos:dpos(p),mu:p.backup?0:p.mu*(p.av[3]>=0.5?1:0),pp:p})}
   for(const dp of D.players){if(D.poolByDataId[dp.id])continue;add(dp.team,{pos:dp.pos,mu:dp.proj*(avArr(healthOf(null,dp))[3]>=0.5?1:0),pp:null})}
   const nslot={QB:1,RB:1,WR:3,TE:1};
   for(const t in byTeam)for(const pos in nslot){
@@ -622,7 +676,7 @@ function computeLeverage(){
   const N=SIM.N,S=ST.settings;LEV=new Float32Array(N).fill(1);EXPO=new Float32Array(32);RATIO=new Float32Array(32).fill(1);EBAR=1;LEVVER++;
   if(!POOL.length)return;
   const last=S.teams*S.rounds+0.5;
-  for(const p of POOL)if(p.ti!=null)EXPO[p.ti]+=Phi((last-p.adp)/adpSd(p.adp))/S.teams;
+  for(const p of POOL)if(p.ti!=null&&!p.noAdp)EXPO[p.ti]+=Phi((last-p.adp)/adpSd(p.adp))/S.teams;
   // price vs chances: a team's share of Super Bowl odds ÷ its share of draft exposure (>1 = drafted below its chances)
   let sP=0,sE=0;for(let t=0;t<32;t++){if(SIM.team[t].round[3]<=0)continue;sP+=SIM.team[t].round[3];sE+=Math.max(0.05,EXPO[t])}
   for(let t=0;t<32;t++){const ps=SIM.team[t].round[3];if(ps>0&&sP>0)RATIO[t]=(ps/sP)/(Math.max(0.05,EXPO[t])/sE)}
@@ -640,6 +694,7 @@ const teamVisible=ti=>ti!=null&&SIM.team[ti].p*100>=ST.settings.hideBelow;
 /* ============================== value engine ============================== */
 function refLineup(){
   const top=(pos,a,b)=>{const v=POOL.filter(p=>p.pos===pos&&teamVisible(p.ti)).map(p=>p.mu).sort((x,y)=>y-x).slice(a,b);return v.length?v.reduce((x,y)=>x+y,0)/v.length:0};
+  if(UD)return top("QB",0,8)+top("RB",0,8)+2*top("WR",0,16)+(top("RB",8,12)+top("WR",16,24))/2;
   return top("QB",0,8)+top("RB",0,8)+2*top("WR",0,16)+top("TE",0,8)+(top("RB",8,12)+top("WR",16,24))/2;
 }
 /* best possible Super Bowl lineup for every AFC x NFC matchup (both teams' players, drafted or not): what the strongest
@@ -673,16 +728,25 @@ function pushS(st,o,pos,v){
   else if(pos===2){if(v>st[o+3]){st[o+5]=st[o+4];st[o+4]=st[o+3];st[o+3]=v}else if(v>st[o+4]){st[o+5]=st[o+4];st[o+4]=v}else if(v>st[o+5])st[o+5]=v}
   else{if(v>st[o+6]){st[o+7]=st[o+6];st[o+6]=v}else if(v>st[o+7])st[o+7]=v}
 }
-const lineupOf=(st,o)=>st[o]+st[o+1]+st[o+3]+st[o+4]+st[o+6]+Math.max(st[o+2],st[o+5],st[o+7]);
-const filledOf=(st,o)=>(st[o]>0)+(st[o+1]>0)+(st[o+3]>0)+(st[o+4]>0)+(st[o+6]>0)+(Math.max(st[o+2],st[o+5],st[o+7])>0);
-function insL(st,o,pos,v){
+// DraftKings: QB, RB, WR, WR, TE, FLEX(RB/WR/TE) · Underdog: QB, RB, W/T, W/T, FLEX(RB/W/T) (TEs sit in the WR slots, te0/te1 stay 0)
+const lineupOf=UD?(st,o)=>st[o]+st[o+1]+st[o+3]+st[o+4]+Math.max(st[o+2],st[o+5])
+                 :(st,o)=>st[o]+st[o+1]+st[o+3]+st[o+4]+st[o+6]+Math.max(st[o+2],st[o+5],st[o+7]);
+const filledOf=UD?(st,o)=>(st[o]>0)+(st[o+1]>0)+(st[o+3]>0)+(st[o+4]>0)+(Math.max(st[o+2],st[o+5])>0)
+                 :(st,o)=>(st[o]>0)+(st[o+1]>0)+(st[o+3]>0)+(st[o+4]>0)+(st[o+6]>0)+(Math.max(st[o+2],st[o+5],st[o+7])>0);
+const insL=UD?function(st,o,pos,v){
+  let qb=st[o],rb0=st[o+1],rb1=st[o+2],wr0=st[o+3],wr1=st[o+4],wr2=st[o+5];
+  if(pos===0){if(v>qb)qb=v}
+  else if(pos===1){if(v>rb0){rb1=rb0;rb0=v}else if(v>rb1)rb1=v}
+  else{if(v>wr0){wr2=wr1;wr1=wr0;wr0=v}else if(v>wr1){wr2=wr1;wr1=v}else if(v>wr2)wr2=v}
+  return qb+rb0+wr0+wr1+Math.max(rb1,wr2);
+}:function(st,o,pos,v){
   let qb=st[o],rb0=st[o+1],rb1=st[o+2],wr0=st[o+3],wr1=st[o+4],wr2=st[o+5],te0=st[o+6],te1=st[o+7];
   if(pos===0){if(v>qb)qb=v}
   else if(pos===1){if(v>rb0){rb1=rb0;rb0=v}else if(v>rb1)rb1=v}
   else if(pos===2){if(v>wr0){wr2=wr1;wr1=wr0;wr0=v}else if(v>wr1){wr2=wr1;wr1=v}else if(v>wr2)wr2=v}
   else{if(v>te0){te1=te0;te0=v}else if(v>te1)te1=v}
   return qb+rb0+wr0+wr1+te0+Math.max(rb1,wr2,te1);
-}
+};
 function baseState(present,r,nd){
   if(r<3){const st=new Float64Array(8);for(const p of present)pushS(st,0,p.posi,ptsR(p,r));return st}
   const st=new Float64Array(8*nd);
@@ -794,10 +858,10 @@ function computeBoard(){
 /* ============================== roster construction ============================== */
 function posCounts(roster){const c={QB:0,RB:0,WR:0,TE:0};for(const p of roster)c[p.pos]++;return c}
 /* draft capital: each pick counts by the round you spent on it, measured against how many can start at once */
-const START_SLOTS={QB:1,RB:2,WR:3,TE:1};
+const START_SLOTS=SC.START;
 const capW=r=>r<=2?1:r<=4?0.75:r<=6?0.5:r<=8?0.3:0.15;
 const COVER=0.85;
-const USEFUL={QB:10,RB:7,WR:6,TE:5};   // DK pts/g a player needs to count as a real stack piece when sizing a build          // a position is "covered" once its capital reaches 85% of its starting slots
+const USEFUL=SC.USEFUL;   // pts/g a player needs to count as a real stack piece when sizing a build          // a position is "covered" once its capital reaches 85% of its starting slots
 function posCapital(roster){const c={QB:0,RB:0,WR:0,TE:0};roster.forEach((p,i)=>c[p.pos]+=capW(i+1));return c}
 /* positions you may take next: under the (capital-adjusted) max, and once remaining picks only just cover unmet minimums, only those */
 function posAllowed(roster){
@@ -818,7 +882,7 @@ function teamOK(tc,ti){const S=ST.settings,n=tc[ti]||0,nT=Object.keys(tc).length
 const teamCounts=roster=>{const tc={};for(const p of roster)tc[p.ti]=(tc[p.ti]||0)+1;return tc};
 
 /* ============================== EV lookahead ============================== */
-function oppOrder(pool,g){const k=pool.map(p=>[p.adp+adpSd(p.adp)*g(),p.id]);k.sort((a,b)=>a[0]-b[0]);return k.map(x=>x[1])}
+function oppOrder(pool,g){const k=pool.map(p=>[p.noAdp?1e4+p.adp:p.adp+adpSd(p.adp)*g(),p.id]);k.sort((a,b)=>a[0]-b[0]);return k.map(x=>x[1])}
 /* simulate the rest of the draft: opponents pick by (noisy) ADP order, you take the best Now+ (optionally limited to `allow` teams) */
 function rolloutCtx(B){
   const S=ST.settings,T=S.teams,R=S.rounds;
@@ -856,7 +920,7 @@ function rollout(ctx,order,forced,route){
     roster.push(pick);inR.add(pick.id);taken.add(pick.id);if(k===0)first=pick;cur=myPicks[k]+1;
   }
   const ev=rosterEval(roster,{th:thFinal,nd:128});
-  const cnt={},pos={QB:0,RB:0,WR:0,TE:0};roster.forEach(p=>{cnt[p.tdk]=(cnt[p.tdk]||0)+1;pos[p.pos]++});
+  const cnt={},pos={QB:0,RB:0,WR:0,TE:0};roster.forEach(p=>{cnt[p.tdk]=(cnt[p.tdk]||0)+1;pos[dpos(p)]++});
   return {U:ev.U,ready:ev.ready,r1:ev.rounds[0].f,comp:Object.entries(cnt).sort((a,b)=>b[1]-a[1]),pos,first:first&&first.id};
 }
 const posShape=runs=>{const c={};runs.forEach(r=>{const k=`QB ${r.pos.QB} · RB ${r.pos.RB} · WR ${r.pos.WR} · TE ${r.pos.TE}`;c[k]=(c[k]||0)+1});
@@ -954,23 +1018,25 @@ function genBuilds(B,paths){
     const tot=Object.values(q).reduce((a,b)=>a+b,0);
     out.push({type,label,quota:q,runs:[],h:Object.entries(q).reduce((a,[t,k])=>a+sc(+t)*k/tot,0)})};
   const lab=(t,k)=>`${tn(t)} ${k}`,ord2=(a,b)=>(own[a]||0)>(own[b]||0)||((own[a]||0)===(own[b]||0)&&sc(a)>=sc(b))?[a,b]:[b,a];
+  const SH=SC.shapes,M=SH.mega;
   // 1 team: one mega stack + one-offs
-  teams.slice(0,3).forEach(t=>add(1,`Mega ${lab(t,6)} + one-offs`,{[t]:6}));
+  teams.slice(0,3).forEach(t=>add(1,`Mega ${lab(t,M)} + one-offs`,{[t]:M}));
   // 2 teams: AFC + NFC, balanced and lopsided
   const prs=[];for(const a of AF)for(const n of NF)prs.push({a,n,h:sc(a)+sc(n)+(pairSc.get(Math.min(a,n)*32+Math.max(a,n))||0)/mx});
   prs.sort((x,y)=>y.h-x.h);
-  prs.slice(0,5).forEach(({a,n})=>{const [x,y]=ord2(a,n);add(2,`${lab(x,5)} + ${lab(y,5)}`,{[x]:5,[y]:5})});
-  prs.slice(0,3).forEach(({a,n})=>{const [x,y]=ord2(a,n);add(2,`${lab(x,6)} + ${lab(y,4)}`,{[x]:6,[y]:4})});
-  // 3 teams: a mega stack + two small opposite-conference stacks, and balanced 4/4/3
+  SH.two.forEach(([k1,k2],si)=>prs.slice(0,si?3:5).forEach(({a,n})=>{const [x,y]=ord2(a,n);add(2,`${lab(x,k1)} + ${lab(y,k2)}`,{[x]:k1,[y]:k2})}));
+  // 3 teams: a mega stack + two small opposite-conference stacks, and a balanced 3-team build
+  const [m3,s1,s2]=SH.three;
   teams.slice(0,3).forEach(t=>{const o=opp(t);
-    if(o.length>=2)add(3,`Mega ${lab(t,6)} + ${conf(o[0])} small ${lab(o[0],3)} · ${lab(o[1],2)}`,{[t]:6,[o[0]]:3,[o[1]]:2});
-    if(o.length>=3)add(3,`Mega ${lab(t,6)} + ${conf(o[0])} small ${lab(o[0],3)} · ${lab(o[2],2)}`,{[t]:6,[o[0]]:3,[o[2]]:2})});
-  const tri=[];
+    if(o.length>=2)add(3,`Mega ${lab(t,m3)} + ${conf(o[0])} small ${lab(o[0],s1)} · ${lab(o[1],s2)}`,{[t]:m3,[o[0]]:s1,[o[1]]:s2});
+    if(o.length>=3)add(3,`Mega ${lab(t,m3)} + ${conf(o[0])} small ${lab(o[0],s1)} · ${lab(o[2],s2)}`,{[t]:m3,[o[0]]:s1,[o[2]]:s2})});
+  const [t1,t2,t3]=SH.tri,tri=[];
   for(const [x,y] of [[0,1],[0,2],[1,2]]){if(AF[y]!=null&&NF[0]!=null)tri.push([AF[x],AF[y],NF[0]]);if(NF[y]!=null&&AF[0]!=null)tri.push([NF[x],NF[y],AF[0]])}
-  tri.map(x=>x.slice().sort((a,b)=>sc(b)-sc(a))).forEach(([x,y,z])=>add(3,`${lab(x,4)} + ${lab(y,4)} + ${lab(z,3)}`,{[x]:4,[y]:4,[z]:3}));
-  // 4 teams: 2 AFC + 2 NFC, 3 each
+  tri.map(x=>x.slice().sort((a,b)=>sc(b)-sc(a))).forEach(([x,y,z])=>add(3,`${lab(x,t1)} + ${lab(y,t2)} + ${lab(z,t3)}`,{[x]:t1,[y]:t2,[z]:t3}));
+  // 4 teams: 2 AFC + 2 NFC
+  const [fa,fb,fc,fd]=SH.four;
   for(const [i,j,k,l] of [[0,1,0,1],[0,2,0,1],[0,1,0,2],[0,2,0,2],[1,2,0,1],[0,1,1,2]])
-    if(AF[j]!=null&&NF[l]!=null)add(4,`${lab(AF[i],3)} · ${lab(AF[j],3)} + ${lab(NF[k],3)} · ${lab(NF[l],3)}`,{[AF[i]]:3,[AF[j]]:3,[NF[k]]:3,[NF[l]]:3});
+    if(AF[j]!=null&&NF[l]!=null)add(4,`${lab(AF[i],fa)} · ${lab(AF[j],fb)} + ${lab(NF[k],fc)} · ${lab(NF[l],fd)}`,{[AF[i]]:fa,[AF[j]]:fb,[NF[k]]:fc,[NF[l]]:fd});
   // keep ~20: the top 3 of each shape (so every shape gets a fair test), then fill by the quick score
   out.sort((a,b)=>b.h-a.h);const pick=new Set(),cnt={};
   for(const x of out)if((cnt[x.type]=(cnt[x.type]||0)+1)<=3)pick.add(x);
@@ -1084,7 +1150,7 @@ function sbDistribution(B){
 }
 
 /* ============================== rendering ============================== */
-function ptag(p){return `<span class="ptag" data-act="edit" data-id="${esc(p.id)}"><span class="pos ${p.pos}">${p.pos}</span><span class="nm">${esc(p.name)}</span><span class="tm">${esc(p.tdk)}</span></span>`}
+function ptag(p){return `<span class="ptag" data-act="edit" data-id="${esc(p.id)}"><span class="pos ${dpos(p)}">${dpos(p)}</span><span class="nm">${esc(p.name)}</span><span class="tm">${esc(p.tdk)}</span></span>`}
 function hbadge(p){
   const h=health(p);if(h.back==="NEVER")return `<span class="badge h-never">Out for season</span>`;
   const lbl={WC:"",DIV:" · Div",CONF:" · Conf",SB:" · SB"}[h.back],st=h.custom?"Custom":h.status;
@@ -1100,7 +1166,7 @@ function teamPath(p){
   return `<span title="Playoffs ${pct(t.p,1)} · likeliest seed #${best+1} (${pct(t.p?t.seed[best]/t.p:0)}) · plays Div ${pct(t.round[1])} · Conf ${pct(t.round[2])} · field exposure ${EXPO?EXPO[p.ti].toFixed(2):"–"}/roster">#${best+1} · SB ${pct(t.round[3])}</span>${byeTag(p.ti)}`;
 }
 function fitTxt(p,B){
-  if(p.overCap)return `<span class="bad" title="You already have ${ST.settings.maxPerTeam} from ${esc(p.tdk)}; only 6 can play in the Super Bowl. Shown at the top only if worth 1.5× the best alternative">7th ${esc(p.tdk)}</span>`;
+  if(p.overCap)return `<span class="bad" title="You already have ${ST.settings.maxPerTeam} from ${esc(p.tdk)}; only ${SC.nStart} start in the Super Bowl. Shown at the top only if worth 1.5× the best alternative">#${ST.settings.maxPerTeam+1} ${esc(p.tdk)}</span>`;
   if(p.teamBlock&&B.PA.ok.has(p.pos)){const n=B.mine.filter(x=>x.ti===p.ti).length;
     return n?`<span class="bad" title="Would be a ${ST.settings.maxStacks+1}th stack (Settings → team limits)">${ST.settings.maxStacks+1}th stack</span>`:`<span class="bad" title="Would be team #${ST.settings.maxTeams+1} on your roster (Settings → team limits)">team #${ST.settings.maxTeams+1}</span>`}
   if(p.blocked){const PA=B.PA,need=Object.entries(PA.need).filter(([,k])=>k>0).map(([q])=>q);
@@ -1122,12 +1188,12 @@ function editRow(p,cols){
   const mf=p.ti!=null?[0,1,2,3].map(r=>MF[p.ti*4+r].toFixed(2)).join(" / "):"–";
   return `<tr class="edit"><td colspan="${cols}">
    <div class="bar"><b>${esc(p.name)}</b>
-    <span class="muted">${d?`GP ${d.gp} · season ${d.dk_season??"–"} · last 4 ${d.dk_l4??"–"} · last yr ${d.dk_prior??"–"} DK/g · teammate-aware model <b>${p.muModel.toFixed(1)}</b>`:"No nflverse stats match: projection uses a position fallback"}
+    <span class="muted">${d?`GP ${d.gp} · season ${d.dk_season??"–"} · last 4 ${d.dk_l4??"–"} · last yr ${d.dk_prior??"–"} ${SC.short}/g · teammate-aware model <b>${p.muModel.toFixed(1)}</b>`:"No nflverse stats match: projection uses a position fallback"}
     ${d&&d.injury?` · injury: ${esc(d.injury)} (${esc(d.status)})`:""}</span></div>
    <div class="muted" style="margin-top:4px">Context: ${ctx}</div>
    <div class="muted" style="margin-top:2px">Boom/bust spread ${Math.round(p.cv*100)}% of his average${p.slot?` · correlation slot ${p.slot}`:""}${p.snapRef!=null?` · usual snap share ${Math.round(p.snapRef*100)}%`:""} · matchup factor R1–R4 ${mf}</div>
    <div class="bar" style="margin-top:6px">
-    <label>Proj DK/g <input type="number" step="0.1" data-ov="proj" data-id="${esc(p.id)}" value="${o.proj??""}" placeholder="${p.mu.toFixed(1)}"></label>
+    <label>Proj ${SC.short}/g <input type="number" step="0.1" data-ov="proj" data-id="${esc(p.id)}" value="${o.proj??""}" placeholder="${p.mu.toFixed(1)}"></label>
     <label>Back by <select data-ov="back" data-id="${esc(p.id)}">${backSel}</select></label>
     <label>Chance he plays % <input type="number" min="0" max="100" data-ov="chance" data-id="${esc(p.id)}" value="${o.chance??""}" placeholder="${Math.round(h.chance*100)}"></label>
     <button class="sm" data-act="resetp" data-id="${esc(p.id)}">Reset to data</button>
@@ -1146,10 +1212,10 @@ function renderBoard(){
   const q=$("#search").value.trim().toLowerCase(),rows=[];
   const adpRank=new Map([...B.vis].sort((a,b)=>a.adp-b.adp).map((p,i)=>[p.id,i+1]));
   B.vis.forEach((p,i)=>{
-    if(posFilter!=="ALL"&&p.pos!==posFilter)return;if(q&&!p.name.toLowerCase().includes(q))return;
+    if(posFilter!=="ALL"&&dpos(p)!==posFilter&&!(posFilter==="W/T"&&p.pos==="WR"))return;if(q&&!p.name.toLowerCase().includes(q))return;
     const fall=B.falling.has(p.id),rec=REC.get(p.id);
     rows.push(`<tr class="${rec?"rec":""}" ${rec?`title="Best pick for Best Build #${rec.join(", #")}"`:""}><td class="num">${i+1}</td><td>${ptag(p)}${rec?` <span class="recb">Build #${rec[0]}</span>`:""}</td>
-      <td class="num">${fall?'<span class="muted" title="Past his ADP: may already be gone">↓</span> ':""}${p.adp.toFixed(1)}</td><td class="num">${(()=>{const d=adpRank.get(p.id)-(i+1);return Math.abs(d)<3?`<span class="muted">${d>0?"+":""}${d}</span>`:`<span class="${d>0?"good":"bad"}">${d>0?"+":""}${d}</span>`})()}</td><td class="num">${p.mu.toFixed(1)}</td><td>${hbadge(p)}</td>
+      <td class="num">${fall?'<span class="muted" title="Past his ADP: may already be gone">↓</span> ':""}${p.noAdp?'<span class="muted" title="No ADP: nobody drafts him">–</span>':p.adp.toFixed(1)}</td><td class="num">${(()=>{const d=adpRank.get(p.id)-(i+1);return Math.abs(d)<3?`<span class="muted">${d>0?"+":""}${d}</span>`:`<span class="${d>0?"good":"bad"}">${d>0?"+":""}${d}</span>`})()}</td><td class="num">${p.mu.toFixed(1)}</td><td>${hbadge(p)}</td>
       <td>${teamPath(p)}</td><td class="fit">${fitTxt(p,B)}</td>
       <td class="num" ${p.full?`title="${p.full.delta<0?"vs best "+p.full.delta.toFixed(2)+" (±"+p.full.se.toFixed(2)+")":"best Draft EV"} · plan: ${esc(p.full.plan)} · finished roster: ${p.full.shape} · Final-ready ${pct(p.full.ready)} · R1 starters ${p.full.r1.toFixed(1)}"`:""}>${p.full?`<b>${p.full.U.toFixed(2)}</b>`:p.estDEV!=null?`<span class="muted" title="Estimated from his 2-pick EV (not simulated)">~${p.estDEV.toFixed(2)}</span>`:(B.evOk&&EVRES.fullDone)||!ST.settings.look?"–":"…"}${p.full&&p.full.delta<0?`<div class="muted sm">${p.full.delta.toFixed(2)}</div>`:""}</td>
       <td class="num">${p.ev!=null?p.ev.toFixed(2):B.evOk?"–":"…"}</td><td class="num muted">${p.val.toFixed(2)}</td>
@@ -1181,7 +1247,7 @@ function renderSide(B){
       const st=PA.c[pos]>=ST.settings.posMax[pos]?'<span class="bad">full</span>'
         :PA.covered[pos]?`<span class="good">covered</span>${PA.need[pos]?` · ${PA.need[pos]} more for your min`:""}`
         :PA.need[pos]?`<span class="coll">need ${PA.need[pos]}</span>`:"open";
-      return `<tr><td><span class="pos ${pos}">${pos}</span></td><td class="num">${PA.c[pos]}</td><td><span class="bar-in" style="width:${Math.round(60*w)}px;background:${w>=COVER?"#2f9e5b":"var(--acc)"}"></span> ${c.toFixed(2)} / ${sl}</td><td>${st}</td></tr>`}).join("")+`</tbody></table>`}
+      return `<tr><td><span class="pos ${pos}">${plab(pos)}</span></td><td class="num">${PA.c[pos]}</td><td><span class="bar-in" style="width:${Math.round(60*w)}px;background:${w>=COVER?"#2f9e5b":"var(--acc)"}"></span> ${c.toFixed(2)} / ${sl}</td><td>${st}</td></tr>`}).join("")+`</tbody></table>`}
   $("#teamCounts").innerHTML=["AFC","NFC"].map(c=>{const e=Object.entries(byConf[c]).sort((a,b)=>b[1]-a[1]),n=e.reduce((a,b)=>a+b[1],0);
     return `<div><b>${c}</b> (${n}): ${e.map(([t,k])=>`<span class="pill">${esc(t)} ×${k}</span>`).join(" ")||'<span class="muted">none</span>'}</div>`}).join("");
   renderPosEV(B);renderPlanner();
@@ -1189,8 +1255,8 @@ function renderSide(B){
   const paths=computePaths(B);
   const pathRow=(t,i,cols)=>{const add=t.adds.slice(0,3).map(x=>`${esc(lastName(x.p.name))}${x.share<0.95?` ${pct(x.share)}`:""}`).join(", ");
     return `<tr class="${i===0?"best":""}"><td><b>${esc(tname(t.a))} vs ${esc(tname(t.b))}</b>${add?`<div class="muted sm">+ ${add}</div>`:""}</td><td class="num">${pct(t.w,1)}</td>`+
-      (cols==="t"?`<td class="num">${t.expo.toFixed(1)}${t.lev>1.05?' <span class="good">↑</span>':t.lev<0.95?' <span class="bad">↓</span>':""}</td><td class="num">${t.L.toFixed(0)} · ${t.f.toFixed(1)}/6</td>`
-        :`<td class="num" title="Now: ${t.fNow}/6 starters · if built: ${t.f.toFixed(1)}/6"><span class="muted">${t.Lnow.toFixed(0)}</span> → <b>${t.L.toFixed(0)}</b></td>`)+
+      (cols==="t"?`<td class="num">${t.expo.toFixed(1)}${t.lev>1.05?' <span class="good">↑</span>':t.lev<0.95?' <span class="bad">↓</span>':""}</td><td class="num">${t.L.toFixed(0)} · ${t.f.toFixed(1)}/${SC.nStart}</td>`
+        :`<td class="num" title="Now: ${t.fNow}/${SC.nStart} starters · if built: ${t.f.toFixed(1)}/${SC.nStart}"><span class="muted">${t.Lnow.toFixed(0)}</span> → <b>${t.L.toFixed(0)}</b></td>`)+
       `<td class="num">${pct(t.ready)}</td><td class="${t.qbTxt.cls}" title="${esc(t.qbTxt.tip)}" style="white-space:nowrap">${esc(t.qbTxt.t)}</td></tr>`};
   $("#targets").innerHTML=renderTeamBuild(B,paths);
   const mineP=paths.filter(t=>t.nOwn>0).slice(0,6);
@@ -1198,15 +1264,16 @@ function renderSide(B){
     mineP.map((t,i)=>pathRow(t,i,"p")).join("")+`</tbody></table>`:`<span class="muted">Draft players to see your paths.</span>`;
   // outlook
   const ev=rosterEval(B.mine,{th:thresholds(S.rounds)}),dist=sbDistribution(B);
-  let h=`<table class="compact"><thead><tr><th>DK round</th><th class="num">Weight</th><th class="num" title="Expected starting slots filled">Starters</th><th class="num" title="Expected lineup points">Lineup</th></tr></thead><tbody>`;
+  let h=`<table class="compact"><thead><tr><th>${SC.short} round</th><th class="num">Weight</th><th class="num" title="Expected starting slots filled">Starters</th><th class="num" title="Expected lineup points">Lineup</th></tr></thead><tbody>`;
   const RW=normW();
-  ev.rounds.forEach((o,r)=>h+=`<tr><td>R${r+1} ${RNAMES[r]}</td><td class="num">${pct(RW[r])}</td><td class="num">${o.f.toFixed(1)}/6</td><td class="num">${o.L.toFixed(1)}</td></tr>`);
+  ev.rounds.forEach((o,r)=>h+=`<tr><td>R${r+1} ${RNAMES[r]}</td><td class="num">${pct(RW[r])}</td><td class="num">${o.f.toFixed(1)}/${SC.nStart}</td><td class="num">${o.L.toFixed(1)}</td></tr>`);
   h+=`</tbody></table><div class="kv" style="margin-top:6px">
     <span title="Value of your roster as it stands. The build planner shows the value of finished rosters.">Roster EV so far</span><b>${ev.U.toFixed(2)}</b>
     <span title="Share of simulations where your Super Bowl lineup reaches ${ST.settings.thr}% of the best lineup that matchup allows">Final-ready (≥ ${ST.settings.thr}% of matchup's best)</span><b>${pct(dist.ready,1)}</b>
     <span class="muted">SB-round score range (median / 90th / 99th)</span><span class="muted">${dist.p50.toFixed(0)} / ${dist.p90.toFixed(0)} / ${dist.p99.toFixed(0)}</span>
     <span class="muted">Bar right now (rises each pick)</span><span class="muted">${Math.round(B.th.thrF*B.th.ramp*100)}% of matchup's best</span></div>`;
-  if(B.nMine>=6&&ev.rounds[0].f<4)h+=`<div class="warn">Round-1 guardrail: only ${ev.rounds[0].f.toFixed(1)} of 6 starters are expected to play Wild Card weekend (1 seeds have a bye). Only 1 of 6 advances, so add a Wild Card–playing QB/RB/WR if the price is close.</div>`;
+  {const [k1,n1]=ST.settings.adv[0],need=SC.nStart-2;
+   if(B.nMine>=6&&ev.rounds[0].f<need)h+=`<div class="warn">Round-1 guardrail: only ${ev.rounds[0].f.toFixed(1)} of ${SC.nStart} starters are expected to play Wild Card weekend (1 seeds have a bye). ${k1} of ${n1} advance, so add a Wild Card–playing QB/RB/WR if the price is close.</div>`}
   $("#outlook").innerHTML=h;
   // stacks
   const teams=D.teams.map((t,i)=>i).filter(teamVisible).sort((a,b)=>SIM.team[b].round[3]-SIM.team[a].round[3]);
@@ -1230,7 +1297,7 @@ function renderPosEV(B){
   rows.sort((a,b)=>b.cost-a.cost);                       // biggest drop to your next pick first
   const mx=Math.max(...rows.map(r=>r.now),0.01);
   let h=`<table class="compact"><thead><tr><th>Pos</th><th>Best now</th><th class="num" title="Finished-roster value if you take the best player at this position now">Draft EV</th><th class="num">Now</th><th class="num">Next pick</th><th class="num" title="Now+ lost by waiting until your next pick">Wait cost</th><th title="Most often the best one left at your next pick">Likely next</th></tr></thead><tbody>`;
-  h+=rows.map((r,i)=>{const bf=r.bf;return `<tr class="${i===0&&r.cost>0.05?"best":""}"><td><span class="pos ${r.pos}">${r.pos}</span></td>
+  h+=rows.map((r,i)=>{const bf=r.bf;return `<tr class="${i===0&&r.cost>0.05?"best":""}"><td><span class="pos ${r.pos}">${plab(r.pos)}</span></td>
       <td>${bf?esc(bf.p.name):r.best?esc(r.best.name):"–"}</td>
       <td class="num">${bf?`<b>${bf.f.U.toFixed(2)}</b>${bf.f.delta<0?` <span class="muted sm">${bf.f.delta.toFixed(2)}</span>`:""}`:full?"–":"…"}</td>
       <td class="num"><span class="bar-in" style="width:${Math.round(30*r.now/mx)}px"></span> ${r.now.toFixed(2)}</td><td class="num">${B.nextPick?r.next.toFixed(2):"–"}</td>
@@ -1255,7 +1322,7 @@ function renderPlanner(){
   const changedRec=JSON.stringify([...rec])!==JSON.stringify([...REC]);REC=rec;if(changedRec)setTimeout(()=>renderBoardRows(),0);
   rows.forEach(r=>{const d=r.runs.map((x,k)=>x.U-bR[k].U),md=d.reduce((a,b)=>a+b,0)/d.length;r.delta=md;r.dse=Math.sqrt(d.reduce((a,b)=>a+(b-md)**2,0)/Math.max(1,d.length-1)/d.length)});
   const TN={1:"1-team",2:"2-team",3:"3-team",4:"4-team"};
-  const tag=p=>`<span class="ptag" data-act="edit" data-id="${esc(p.id)}"><span class="pos ${p.pos}">${p.pos}</span><span class="nm">${esc(lastName(p.name))}</span><span class="tm">${esc(p.tdk)}</span></span>`;
+  const tag=p=>`<span class="ptag" data-act="edit" data-id="${esc(p.id)}"><span class="pos ${dpos(p)}">${dpos(p)}</span><span class="nm">${esc(lastName(p.name))}</span><span class="tm">${esc(p.tdk)}</span></span>`;
   el.innerHTML=`<table class="compact"><thead><tr><th class="num">#</th><th>Build (exact teams · target players)</th><th class="num">Roster EV</th><th class="num">Final-ready</th><th class="num">R1</th><th>Best pick now</th></tr></thead><tbody>`+
     rows.map((r,i)=>`<tr class="${i===0?"best":""}"><td class="num">${i+1}</td><td><span class="pill">${TN[r.type]}</span> <b>${esc(r.label)}</b><div class="muted sm">${esc(r.plan)}</div></td>
       <td class="num">${r.U.toFixed(2)}${i?`<div class="muted sm" title="Paired gap vs the best build (same opponent picks)">${r.delta.toFixed(2)} ±${r.dse.toFixed(2)}</div>`:""}</td>
@@ -1277,6 +1344,14 @@ function renderTeams(){
      <td><input type="number" data-tov="sb" data-t="${t.team}" value="${o.sb??""}" placeholder="auto" class="ovin"></td></tr>`}).join("");
   $("#ovWarn").innerHTML=SIM.warn.length?`<div class="warn">${SIM.warn.map(esc).join("<br>")}</div>`:"";
 }
+/* how much one point moves your chance of clearing a "top k of n" gate (log scale, average roster, normal scores) */
+const GSCACHE={};
+function gateSens(k,n){const key=k+"/"+n;if(GSCACHE[key])return GSCACHE[key];const m=n-1;k=Math.min(k,m);if(k<1||m<1)return 1e-9;
+  let lc=0;for(let i=2;i<=m;i++)lc+=Math.log(i);for(let i=2;i<=k-1;i++)lc-=Math.log(i);for(let i=2;i<=m-k;i++)lc-=Math.log(i);
+  let E=0;const dx=0.01;for(let x=-7;x<=7;x+=dx){const F=Phi(x),ph=Math.exp(-x*x/2)/Math.sqrt(2*Math.PI);if(F<=0||F>=1)continue;
+    E+=Math.exp(lc+(m-k)*Math.log(F)+(k-1)*Math.log(1-F))*ph*ph*dx}
+  return GSCACHE[key]=E/(k/n)}
+function suggestW(S){const base=[15,10,25],s1=gateSens(1,6);return S.adv.map(([k,n],i)=>Math.round(base[i]*gateSens(k,n)/s1))}
 function renderSettings(){
   const S=ST.settings;
   const row=(label,help,key,min,max,step,idx,unit="%")=>{const v=idx==null?S[key]:S[key][idx];
@@ -1284,7 +1359,12 @@ function renderSettings(){
   const chk=(label,help,key)=>`<div class="set-row"><div>${label}<small>${help}</small></div><label><input type="checkbox" data-setchk="${key}" ${S[key]?"checked":""}> On</label><b></b></div>`;
   const wsum=S.w.reduce((a,b)=>a+b,0)||1;
   $("#settingsBox").innerHTML=`<h2>Round weights <span class="muted">(normalized: ${S.w.map((x,i)=>`R${i+1} ${Math.round(100*x/wsum)}%`).join(" · ")})</span></h2>`+
-   S.w.map((x,i)=>row(`R${i+1} · ${RNAMES[i]}`,["1 seeds score 0 here (bye). Protects 1-of-6 advancement.","Survival into the round with the most 1-seed teams.","4 teams left; lineup still needs depth.","Only the 2 Super Bowl teams score. Points above the threshold only."][i],"w",0,100,1,i,"")).join("")+
+   S.w.map((x,i)=>row(`R${i+1} · ${RNAMES[i]}`,[`1 seeds score 0 here (bye). Protects ${S.adv[0][0]}-of-${S.adv[0][1]} advancement.`,`Survival into the round with the most 1-seed teams (${S.adv[1][0]} of ${S.adv[1][1]} advance).`,`4 teams left; lineup still needs depth (${S.adv[2][0]} of ${S.adv[2][1]} advance).`,"Only the 2 Super Bowl teams score. Points above the threshold only."][i],"w",0,100,1,i,"")).join("")+
+   `<h3 style="margin-top:10px">${SC.name} advancement</h3><p class="muted sm">How many advance from each group. An easier gate (more advance) makes points in that round worth less, a harder one worth more. <b>Set R1–R3 from advancement</b> scales the DraftKings-calibrated weights (15 / 10 / 25 at 1 of 6) by how sensitive each gate is to points; R4 is left alone.</p>`+
+   `<table class="compact" style="width:auto"><thead><tr><th>Round</th><th>Top</th><th>of</th><th class="num" title="Chance an average roster advances">Avg advance</th><th class="num" title="Value of a point vs a 1-of-6 gate">Point value</th><th class="num">Suggested</th></tr></thead><tbody>`+
+   S.adv.map(([k,n],i)=>`<tr><td>R${i+1} ${RNAMES[i]}</td><td><input type="number" min="1" max="40" data-adv="${i}" data-advk="0" value="${k}"></td><td><input type="number" min="2" max="40" data-adv="${i}" data-advk="1" value="${n}"></td>
+     <td class="num">${pct(k/n)}</td><td class="num">${(gateSens(k,n)/gateSens(1,6)).toFixed(2)}×</td><td class="num">${suggestW(S)[i]}</td></tr>`).join("")+
+   `</tbody></table><div class="bar" style="margin-top:6px"><button data-act="advWeights">Set R1–R3 from advancement</button></div>`+
    `<h2 style="margin-top:14px">Model</h2>`+
    row("Super Bowl bar","Your SB lineup counts only above this % of the best lineup that matchup allows (what the strongest finalists holding those teams would field). Higher = a stack has to be closer to complete to matter.","thr",40,100,5)+
    row("Super Bowl odds weight","How much Super Bowl likelihood counts in the final round. 100% = pure probability. Lower = more weight on how strong a build you can actually complete (ADP already prices in team strength).","sbw",20,100,5)+
@@ -1293,7 +1373,7 @@ function renderSettings(){
    chk("2-pick EV lookahead","Rank by value now + expected value of your next pick (simulated from ADP). Off = value now only.","look")+
    `<h2 style="margin-top:14px">Roster rules</h2><p class="muted sm">Your usual finished roster. Simulated drafts never go past a max, and they fill minimums before the draft ends. On the board, positions that are full (or that your remaining picks can't afford) sink to the bottom.</p>`+
    `<table class="compact" style="width:auto"><thead><tr><th>Pos</th><th>Min</th><th>Max</th></tr></thead><tbody>`+
-   Object.keys(POSI).map(pos=>`<tr><td><span class="pos ${pos}">${pos}</span></td><td><input type="number" min="0" max="12" data-posrule="posMin" data-pos="${pos}" value="${S.posMin[pos]}"></td><td><input type="number" min="0" max="12" data-posrule="posMax" data-pos="${pos}" value="${S.posMax[pos]}"></td></tr>`).join("")+`</tbody></table>`+
+   Object.keys(POSI).map(pos=>`<tr><td><span class="pos ${pos}">${plab(pos)}</span></td><td><input type="number" min="0" max="12" data-posrule="posMin" data-pos="${pos}" value="${S.posMin[pos]}"></td><td><input type="number" min="0" max="12" data-posrule="posMax" data-pos="${pos}" value="${S.posMax[pos]}"></td></tr>`).join("")+`</tbody></table>`+
    `<div class="bar" style="margin-top:8px"><label>Max stacks (teams with 2+) <input type="number" min="1" max="6" data-teamrule="maxStacks" value="${S.maxStacks}"></label>
      <label>Max teams on roster <input type="number" min="1" max="12" data-teamrule="maxTeams" value="${S.maxTeams}"></label>
      <label>Max from one team <input type="number" min="2" max="12" data-teamrule="maxPerTeam" value="${S.maxPerTeam}"></label></div>`+
@@ -1314,7 +1394,7 @@ function changed(){VER++;GEN++;EVRES=null;PLAN=null;REC=new Map();save();const B
   if(B){const gen=GEN;$("#evStatus").textContent=ST.settings.look?"Computing EV…":"";setTimeout(()=>{if(gen===GEN)runLookahead(B,gen)},20)}}
 function buildControls(){
   $("#slot").innerHTML=Array.from({length:ST.settings.teams},(_,i)=>`<option ${ST.slot===i+1?"selected":""}>${i+1}</option>`).join("");
-  $("#posChips").innerHTML=["ALL","QB","RB","WR","TE"].map(p=>`<span class="chip ${p===posFilter?"on":""}" data-pos="${p}">${p==="ALL"?"All":p}</span>`).join("");
+  $("#posChips").innerHTML=(UD?["ALL","QB","RB","W/T","WR","TE"]:["ALL","QB","RB","WR","TE"]).map(p=>`<span class="chip ${p===posFilter?"on":""}" data-pos="${p}">${p==="ALL"?"All":p}</span>`).join("");
 }
 document.addEventListener("click",e=>{
   const nav=e.target.closest("nav button");
@@ -1332,6 +1412,7 @@ document.addEventListener("click",e=>{
   else if(act==="there"){delete ST.taken[id];ST.there[id]=true}
   else if(act==="unpick"){ST.mine=ST.mine.filter(x=>x!==id);ST.log=ST.log.filter(l=>l.id!==id)}
   else if(act==="resetp"){delete ST.playerOv[id]}
+  else if(act==="advWeights"){const w=suggestW(ST.settings);ST.settings.w=[w[0],w[1],w[2],ST.settings.w[3]];renderSettings();reweight()}
   else if(act==="resetSettings"){ST.settings=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));buildControls();renderSettings();reweight();renderTeams()}
   changed();
 });
@@ -1343,6 +1424,7 @@ document.addEventListener("change",e=>{
     if(t.value==="")delete o[t.dataset.tov];else o[t.dataset.tov]=+t.value;if(!Object.keys(o).length)delete ST.teamOv[t.dataset.t];
     if(t.dataset.tov==="rating")simulate();else reweight();renderTeams();changed();return}
   if(t.dataset.setchk){ST.settings[t.dataset.setchk]=t.checked?1:0;if(t.dataset.setchk==="matchup")reweight();changed();return}
+  if(t.dataset.adv!=null){const a=ST.settings.adv[+t.dataset.adv],j=+t.dataset.advk;a[j]=Math.max(j?2:1,Math.min(40,Math.round(+t.value||1)));if(a[0]>=a[1])a[0]=a[1]-1;renderSettings();save();renderBoard();return}
   if(t.dataset.teamrule){ST.settings[t.dataset.teamrule]=Math.max(1,Math.min(12,+t.value||1));renderSettings();changed();return}
   if(t.dataset.posrule){const v=Math.max(0,Math.min(12,+t.value||0)),S=ST.settings;S[t.dataset.posrule][t.dataset.pos]=v;
     if(S.posMin[t.dataset.pos]>S.posMax[t.dataset.pos]){if(t.dataset.posrule==="posMin")S.posMax[t.dataset.pos]=v;else S.posMin[t.dataset.pos]=v}
@@ -1377,7 +1459,7 @@ $("#clearOv").addEventListener("click",()=>{ST.teamOv={};simulate();renderTeams(
 function draftSummary(players){
   const tc={};players.forEach(p=>tc[p.tdk]=(tc[p.tdk]||0)+1);
   const stacks=Object.entries(tc).filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]),one=Object.values(tc).filter(n=>n===1).length;
-  const pos={QB:0,RB:0,WR:0,TE:0};players.forEach(p=>pos[p.pos]++);
+  const pos={QB:0,RB:0,WR:0,TE:0};players.forEach(p=>pos[dpos(p)]++);
   return {tc,stacks,one,pos,shape:stacks.length,label:stacks.map(([t,n])=>`${t} ${n}`).join(" · ")+(one?` + ${one} one-off${one>1?"s":""}`:"")};
 }
 function saveDraft(){
@@ -1385,7 +1467,7 @@ function saveDraft(){
   if(!mine.length){alert("Draft at least one player first.");return}
   const ev=rosterEval(mine,{th:thresholds(ST.settings.rounds)});
   const logBy=new Map(ST.log.map(l=>[l.id,l]));
-  const picks=mine.map((p,i)=>({id:p.id,name:p.name,pos:p.pos,tdk:p.tdk,team:p.team,adp:p.adp,pick:(logBy.get(p.id)||{}).pick||pickNo(ST.slot,i+1,ST.settings.teams),round:i+1}));
+  const picks=mine.map((p,i)=>({id:p.id,name:p.name,pos:p.pos,dpos:p.dpos,tdk:p.tdk,team:p.team,adp:p.adp,pick:(logBy.get(p.id)||{}).pick||pickNo(ST.slot,i+1,ST.settings.teams),round:i+1}));
   const sm=draftSummary(picks);
   ST.drafts.push({id:Date.now().toString(36),date:new Date().toISOString(),slot:ST.slot,teams:ST.settings.teams,rounds:ST.settings.rounds,
     complete:mine.length>=ST.settings.rounds,picks,ev:ev.U,ready:ev.ready,r1:ev.rounds[0].f,label:sm.label,shape:sm.shape,adpDate:ST.adpDate});
@@ -1420,12 +1502,12 @@ function renderDrafts(){
   const di=L.findIndex(d=>d.id===sel.value),d=L[di],e=now[di];
   if(d){const order={QB:0,RB:1,WR:2,TE:3};
     $("#dView").innerHTML=`<div class="kv" style="margin-bottom:8px"><span>Build</span><b>${esc(d.label)}</b><span>EV at draft → now</span><b>${d.ev.toFixed(2)} → ${e?e.U.toFixed(2):"–"}</b>
-      <span>Final-ready</span><b>${pct(d.ready)}${e?` → ${pct(e.ready)}`:""}</b><span>R1 starters</span><b>${d.r1.toFixed(1)}/6</b>
+      <span>Final-ready</span><b>${pct(d.ready)}${e?` → ${pct(e.ready)}`:""}</b><span>R1 starters</span><b>${d.r1.toFixed(1)}/${SC.nStart}</b>
       <span class="muted">Saved</span><span class="muted">${new Date(d.date).toLocaleString()} · slot ${d.slot}${d.complete?"":" · incomplete"}</span></div>
       <div class="bar" style="margin-bottom:8px"><button class="sm danger" data-ddel="${d.id}">Delete this draft</button></div>
       <table class="compact"><thead><tr><th>Pick</th><th>Player</th><th class="num">ADP then</th><th class="num" title="ADP minus your pick: + = you got him later than ADP">Value</th></tr></thead><tbody>`+
       d.picks.slice().sort((a,b)=>order[a.pos]-order[b.pos]||a.pick-b.pick).map(x=>{const v=x.adp-x.pick;
-        return `<tr><td>R${x.round} · #${x.pick}</td><td><span class="pos ${x.pos}">${x.pos}</span> <b>${esc(x.name)}</b> <span class="pill">${esc(x.tdk)}</span></td><td class="num">${x.adp.toFixed(1)}</td><td class="num ${v>=3?"good":v<=-3?"bad":"muted"}">${v>0?"+":""}${v.toFixed(0)}</td></tr>`}).join("")+`</tbody></table>`}
+        return `<tr><td>R${x.round} · #${x.pick}</td><td><span class="pos ${dpos(x)}">${dpos(x)}</span> <b>${esc(x.name)}</b> <span class="pill">${esc(x.tdk)}</span></td><td class="num">${x.adp.toFixed(1)}</td><td class="num ${v>=3?"good":v<=-3?"bad":"muted"}">${v>0?"+":""}${v.toFixed(0)}</td></tr>`}).join("")+`</tbody></table>`}
   // ---- list
   $("#dList").innerHTML=`<table class="compact"><thead><tr><th>#</th><th>Date</th><th class="num">Slot</th><th>Build</th><th class="num">EV draft</th><th class="num">EV now</th><th class="num">Final-ready</th><th class="num">R1</th><th></th></tr></thead><tbody>`+
     L.map((d,i)=>`<tr><td>${i+1}</td><td>${new Date(d.date).toLocaleDateString()}</td><td class="num">${d.slot}</td><td><span class="pill">${d.shape}-stack</span> ${esc(d.label)}</td>
@@ -1463,7 +1545,7 @@ function renderDrafts(){
   const PL={};L.forEach(d=>d.picks.forEach(x=>{const o=PL[x.name+"|"+x.tdk]||(PL[x.name+"|"+x.tdk]={x,n:0,pick:0,adp:0});o.n++;o.pick+=x.pick;o.adp+=x.adp}));
   $("#dPlayers").innerHTML=`<table class="compact"><thead><tr><th>Player</th><th class="num">Drafts</th><th class="num">Exposure</th><th class="num">Avg pick</th><th class="num">Avg ADP then</th><th class="num" title="ADP minus your pick">Value</th></tr></thead><tbody>`+
     Object.values(PL).sort((a,b)=>b.n-a.n||a.adp/a.n-b.adp/b.n).map(o=>{const v=(o.adp-o.pick)/o.n;
-      return `<tr><td><span class="pos ${o.x.pos}">${o.x.pos}</span> ${esc(o.x.name)} <span class="pill">${esc(o.x.tdk)}</span></td><td class="num">${o.n}</td><td class="num">${pct(o.n/L.length)}</td><td class="num">${(o.pick/o.n).toFixed(1)}</td><td class="num">${(o.adp/o.n).toFixed(1)}</td><td class="num ${v>=3?"good":v<=-3?"bad":"muted"}">${v>0?"+":""}${v.toFixed(1)}</td></tr>`}).join("")+`</tbody></table>`;
+      return `<tr><td><span class="pos ${dpos(o.x)}">${dpos(o.x)}</span> ${esc(o.x.name)} <span class="pill">${esc(o.x.tdk)}</span></td><td class="num">${o.n}</td><td class="num">${pct(o.n/L.length)}</td><td class="num">${(o.pick/o.n).toFixed(1)}</td><td class="num">${(o.adp/o.n).toFixed(1)}</td><td class="num ${v>=3?"good":v<=-3?"bad":"muted"}">${v>0?"+":""}${v.toFixed(1)}</td></tr>`}).join("")+`</tbody></table>`;
 }
 document.addEventListener("click",e=>{
   const v=e.target.closest("[data-dview]");if(v){$("#draftPick").value=v.dataset.dview;renderDrafts();$("#dView").scrollIntoView({behavior:"smooth",block:"center"});return}
@@ -1486,20 +1568,42 @@ $("#importDrafts").addEventListener("change",async e=>{const f=e.target.files[0]
 
 /* ============================== Rankings Export ============================== */
 let RK=null;   // {header, rows, ranked}
-function parseRankCSV(text){
-  const rows=parseCSV(text);if(!rows.length)return {header:null,rows:[]};
-  let header=null,idx={id:0,name:1,pos:2,adp:3,team:4};
-  const h0=rows[0].map(x=>x.toLowerCase().replace(/[^a-z]/g,""));
-  const looksHeader=rows[0].length>=4&&isNaN(parseFloat(rows[0][3]))&&isNaN(parseFloat(rows[0][0]));
-  if(looksHeader){header=rows.shift();
-    // exact header names win; then partial matches (the name column can never be an "...id" column)
-    const find=(ks,noId)=>{let i=h0.findIndex(h=>ks.includes(h));if(i<0)i=h0.findIndex(h=>ks.some(k=>h.includes(k))&&!(noId&&h.includes("id")));return i};
-    const m={id:find(["id","playerid","dkid","draftkingsid","dkplayerid"]),name:find(["name","player","playername","fullname"],true),
-      pos:find(["position","pos","rosterposition"],true),adp:find(["adp","averagedraftposition"]),team:find(["team","teamabbrev","teamabbreviation","tm"],true)};
-    for(const k in m)if(m[k]>=0)idx[k]=m[k]}
-  return {header,idx,rows:rows.map((r,i)=>({i,raw:r,id:r[idx.id]||"",name:r[idx.name]||"",pos:(r[idx.pos]||"").toUpperCase().replace(/[^A-Z]/g,""),
-    adp:parseFloat(r[idx.adp]),tdk:(r[idx.team]||"").toUpperCase()}))};
+const TEAM_FULL={"arizona cardinals":"ARI","atlanta falcons":"ATL","baltimore ravens":"BAL","buffalo bills":"BUF","carolina panthers":"CAR","chicago bears":"CHI",
+  "cincinnati bengals":"CIN","cleveland browns":"CLE","dallas cowboys":"DAL","denver broncos":"DEN","detroit lions":"DET","green bay packers":"GB","houston texans":"HOU",
+  "indianapolis colts":"IND","jacksonville jaguars":"JAX","kansas city chiefs":"KC","las vegas raiders":"LV","los angeles chargers":"LAC","los angeles rams":"LA",
+  "miami dolphins":"MIA","minnesota vikings":"MIN","new england patriots":"NE","new orleans saints":"NO","new york giants":"NYG","new york jets":"NYJ",
+  "philadelphia eagles":"PHI","pittsburgh steelers":"PIT","san francisco 49ers":"SF","seattle seahawks":"SEA","tampa bay buccaneers":"TB","tennessee titans":"TEN",
+  "washington commanders":"WAS"};
+const teamAbbr=t=>{t=String(t||"").trim();if(!t)return "";const f=TEAM_FULL[t.toLowerCase()];return f?dkTeam(f):t.toUpperCase()};
+/* real position for a player; Underdog's "W/T" is resolved to WR or TE from the stats file */
+function resolvePos(raw,name,tdk){
+  let ps=String(raw||"").toUpperCase().replace(/[^A-Z]/g,"");
+  if(ps==="WT"||ps==="WRTE"||ps==="TEWR"){const c=(D&&D.byKey[normName(name)]||[]).filter(p=>p.pos==="WR"||p.pos==="TE");
+    const m=c.find(p=>dkTeam(p.team)===tdk)||c[0];ps=m?m.pos:"WR"}
+  return ps;
 }
+/* reads every player file this tool takes:
+   DraftKings ADP (Name, Position, ADP, Team), DraftKings rankings (ID, Name, Position, ADP, Team) and Underdog's own rankings/ADP
+   download (id, playerId, firstName, lastName, adp, …, slotName, teamName, …). Header optional; columns matched by name when present. */
+function readPlayerCSV(text,withId){
+  const rows=parseCSV(text);if(!rows.length)return {header:null,rows:[],fmt:"none"};
+  let header=null,idx=withId?{id:0,name:1,pos:2,adp:3,team:4}:{id:-1,name:0,pos:1,adp:2,team:3},fmt=withId?"dk-ids":"dk-adp";
+  const isNum=x=>x!==""&&!isNaN(parseFloat(x))&&isFinite(x);
+  if(!rows[0].some(isNum)&&rows.length>1){header=rows.shift();
+    const h0=header.map(x=>x.toLowerCase().replace(/[^a-z]/g,""));
+    const find=(ks,noId)=>{let i=h0.findIndex(h=>ks.includes(h));if(i<0)i=h0.findIndex(h=>ks.some(k=>h.includes(k))&&!(noId&&h.includes("id")));return i};
+    if(h0.includes("firstname")&&h0.includes("lastname")){fmt="ud";
+      idx={id:h0.indexOf("id"),first:h0.indexOf("firstname"),last:h0.indexOf("lastname"),adp:h0.indexOf("adp"),pos:find(["slotname","position","pos"]),team:find(["teamname","team"])}}
+    else{const m={id:find(["id","playerid","dkid","draftkingsid","dkplayerid"]),name:find(["name","player","playername","fullname"],true),
+      pos:find(["position","pos","rosterposition","slotname"],true),adp:find(["adp","averagedraftposition"]),team:find(["team","teamabbrev","teamabbreviation","tm","teamname"],true)};
+      for(const k in m)if(m[k]>=0)idx[k]=m[k];if(!withId&&m.id<0)idx.id=-1}}
+  const cell=(r,i)=>i>=0?(r[i]||""):"";
+  return {header,idx,fmt,rows:rows.map((r,i)=>{
+    const name=fmt==="ud"?`${cell(r,idx.first)} ${cell(r,idx.last)}`.trim():cell(r,idx.name),tdk=teamAbbr(cell(r,idx.team));
+    const real=resolvePos(cell(r,idx.pos),name,tdk),pos=UD&&real==="TE"?"WR":real;
+    return {i,raw:r,id:cell(r,idx.id),name,pos,dpos:real,adp:parseFloat(cell(r,idx.adp)),tdk}})};
+}
+const parseRankCSV=text=>readPlayerCSV(text,true);
 const csvCell=v=>{v=String(v??"");return /[",\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v};
 function runRankings(){
   if(!RK||!RK.rows.length){$("#rkMsg").textContent="Upload a rankings CSV first.";return}
@@ -1507,7 +1611,7 @@ function runRankings(){
   const good=RK.rows.filter(r=>r.name&&(r.pos in POSI));
   // use this file as the player pool for a moment (same matching, leverage and model as the board)
   GEN++;const keepCsv=ST.adpCsv;
-  buildPool("Name,Position,ADP,Team\n"+good.map(r=>[csvCell(r.name),r.pos,isNaN(r.adp)?999:r.adp,r.tdk].join(",")).join("\n"));
+  buildPool(good);
   computeLeverage();refreshModel();computeLmax();
   const vis=POOL.filter(p=>teamVisible(p.ti)&&health(p).back!=="NEVER");
   const V=engine([],vis,{th:thresholds(0)});
@@ -1537,7 +1641,7 @@ function runRankings(){
     `${unmatched?` · <span class="bad">${unmatched} without nflverse stats (position fallback projection)</span>`:""} · ADP weight ${Math.round(adpW*100)}%`;
   $("#rkDlDK").disabled=false;$("#rkDlFull").disabled=false;
   $("#rkTable").innerHTML=`<table class="compact"><thead><tr><th class="num">Rank</th><th>ID</th><th>Player</th><th class="num">ADP</th><th class="num">vs ADP</th><th class="num">Value</th><th class="num">Proj</th><th>Health</th><th class="num">SB</th><th>Note</th></tr></thead><tbody>`+
-    ranked.map(({r,inf},k)=>{const pos=r.pos in POSI?`<span class="pos ${r.pos}">${r.pos}</span>`:`<span class="pill">${esc(r.pos||"?")}</span>`;
+    ranked.map(({r,inf},k)=>{const pos=r.pos in POSI?`<span class="pos ${r.dpos}">${r.dpos}</span>`:`<span class="pill">${esc(r.pos||"?")}</span>`;
       const d=inf&&inf.vsAdp!=null?inf.vsAdp:null;
       return `<tr><td class="num">${k+1}</td><td class="muted">${esc(r.id)}</td><td>${pos} <b>${esc(r.name)}</b> <span class="pill">${esc(r.tdk)}</span>${inf&&inf.bye>=0.35?` <span class="byeb">BYE ${pct(inf.bye)}</span>`:""}</td>
         <td class="num">${isNaN(r.adp)?"–":r.adp.toFixed(1)}</td><td class="num">${d==null?"–":`<span class="${d>=3?"good":d<=-3?"bad":"muted"}">${d>0?"+":""}${d}</span>`}</td>
@@ -1546,12 +1650,16 @@ function runRankings(){
         <td class="muted">${inf?(inf.blocked||(!inf.matched?"no stats match":"")):"kept at end"}</td></tr>`}).join("")+`</tbody></table>`;
 }
 function download(name,text){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:"text/csv"}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
-$("#rkFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;RK=parseRankCSV(await f.text());RK.fname=f.name.replace(/\.csv$/i,"");
+$("#rkFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();RK=parseRankCSV(txt);RK.quoteAll=/^\uFEFF?"/.test(txt);RK.fname=f.name.replace(/\.csv$/i,"");
   $("#rkMsg").textContent=`Loaded ${RK.rows.length} rows${RK.header?" (header found)":""}. Click "Rank players".`;$("#rkDlDK").disabled=true;$("#rkDlFull").disabled=true;$("#rkTable").innerHTML=""});
 $("#rkRun").addEventListener("click",runRankings);
+$("#rkUseAdp").addEventListener("click",()=>{if(!ST.adpCsv){$("#rkMsg").textContent="Upload your Underdog CSV with the ADP button first.";return}
+  RK=parseRankCSV(ST.adpCsv);RK.quoteAll=/^\uFEFF?"/.test(ST.adpCsv);RK.fname="underdog-rankings";$("#rkMsg").textContent=`Loaded ${RK.rows.length} rows from your ADP file. Click "Rank players".`;
+  $("#rkDlDK").disabled=true;$("#rkDlFull").disabled=true;$("#rkTable").innerHTML=""});
 $("#rkDlDK").addEventListener("click",()=>{if(!RK||!RK.ranked)return;
-  const lines=[];if(RK.header)lines.push(RK.header.map(csvCell).join(","));
-  for(const {r} of RK.ranked)lines.push(r.raw.map(csvCell).join(","));
+  const cc=RK.quoteAll?(v=>{v=String(v??"");return v===""?"":`"${v.replace(/"/g,'""')}"`}):csvCell;   // keep the file's own quoting (Underdog quotes every filled cell)
+  const lines=[];if(RK.header)lines.push(RK.header.map(cc).join(","));
+  for(const {r} of RK.ranked)lines.push(r.raw.map(cc).join(","));
   download(`${RK.fname||"rankings"}-model-ranked.csv`,lines.join("\n")+"\n")});
 $("#rkDlFull").addEventListener("click",()=>{if(!RK||!RK.ranked)return;
   const lines=["Rank,ID,Name,Position,Team,ADP,ModelValue,ProjDKpts,Health,ChancePlays,SuperBowlPct,OneSeedByePct,VsADP,PriceVsChances,Note"];
