@@ -300,12 +300,23 @@ def dk_points(s):
     return pts
 
 
-def fit_corr_cv(frames):
+def ud_points(s):
+    """Underdog: half PPR, no yardage bonuses, fumbles lost -2."""
+    f = lambda c: s[c].fillna(0) if c in s else 0
+    return (0.04 * f("passing_yards") + 4 * f("passing_tds") - f("passing_interceptions")
+            + 0.1 * f("rushing_yards") + 6 * f("rushing_tds")
+            + 0.5 * f("receptions") + 0.1 * f("receiving_yards") + 6 * f("receiving_tds")
+            - 2 * (f("sack_fumbles_lost") + f("rushing_fumbles_lost") + f("receiving_fumbles_lost"))
+            + 2 * (f("passing_2pt_conversions") + f("rushing_2pt_conversions") + f("receiving_2pt_conversions"))
+            + 6 * (f("special_teams_tds") + f("fumble_recovery_tds")))
+
+
+def fit_corr_cv(frames, scorer=None):
     """From weekly logs (several seasons): position CV and QB1 <-> pass-catcher / RB1 correlations.
     z = (dk - player season mean) / player season sd, among players with 6+ games and 6+ DK/g."""
     s = pd.concat(frames)
     s = s[(s.season_type == "REG") & s.position.isin(["QB", "RB", "WR", "TE"])].copy()
-    s["dk"] = dk_points(s)
+    s["dk"] = (scorer or dk_points)(s)
     g = s.groupby(["season", "player_id"])
     s["n"] = g.dk.transform("size"); s["mu"] = g.dk.transform("mean"); s["sd"] = g.dk.transform("std")
     s = s[(s.n >= 6) & (s.mu >= 6)].copy()
@@ -339,19 +350,24 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
     pos_ok = ["QB", "RB", "WR", "TE"]
     stats = stats[(stats.season_type == "REG") & stats.position.isin(pos_ok)].copy()
     stats["dk"] = dk_points(stats)
+    stats["ud"] = ud_points(stats)
     stats = stats.sort_values("week")
     cur = stats.groupby("player_id").agg(
         name=("player_display_name", "last"), pos=("position", "last"), team=("team", "last"),
         gp=("dk", "size"), dk_season=("dk", "mean"), last_week=("week", "max"))
     cur["dk_l4"] = stats.groupby("player_id").dk.apply(lambda x: x.tail(4).mean())
+    cur["ud_season"] = stats.groupby("player_id").ud.mean()
+    cur["ud_l4"] = stats.groupby("player_id").ud.apply(lambda x: x.tail(4).mean())
     if prior is not None:
         prior = prior[(prior.season_type == "REG") & prior.position.isin(pos_ok)].copy()
         prior["dk"] = dk_points(prior)
+        prior["ud"] = ud_points(prior)
         pr = prior.groupby("player_id").agg(prior_gp=("dk", "size"), dk_prior=("dk", "mean"), prior_sd=("dk", "std"),
+                                            ud_prior=("ud", "mean"), prior_sd_ud=("ud", "std"),
                                             prior_name=("player_display_name", "last"),
                                             prior_pos=("position", "last"))
     else:
-        pr = pd.DataFrame(columns=["prior_gp", "dk_prior", "prior_sd", "prior_name", "prior_pos"])
+        pr = pd.DataFrame(columns=["prior_gp", "dk_prior", "prior_sd", "ud_prior", "prior_sd_ud", "prior_name", "prior_pos"])
 
     # current roster (latest week) decides team + status
     rw = roster[roster.week == roster.week.max()]
@@ -373,9 +389,9 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
     last_inj = inj.groupby("gsis_id").last()
     last_inj_week = inj.groupby("gsis_id").week.max()
 
-    # per-game logs: [week, dk, offense snap share, team]
+    # per-game logs: [week, dk, offense snap share, team, underdog pts]
     logs = {}
-    st = stats[["player_id", "week", "dk", "team"]].copy()
+    st = stats[["player_id", "week", "dk", "ud", "team"]].copy()
     if snaps is not None and len(snaps):
         sn = snaps[snaps.week <= stats.week.max()]          # stats lag snaps by a few days
         sn = sn[["gsis_id", "week", "offense_pct", "team"]].rename(columns={"gsis_id": "player_id", "team": "team_s"})
@@ -383,11 +399,12 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
         st["team"] = st.team.fillna(st.team_s)
         st = st[(st.dk.notna()) | (st.offense_pct.fillna(0) > 0)]
         st["dk"] = st.dk.fillna(0.0)
+        st["ud"] = st.ud.fillna(0.0)
     else:
         st["offense_pct"] = np.nan
     for pid, grp in st.sort_values("week").groupby("player_id"):
-        logs[pid] = [[int(w), round(float(d), 1), None if pd.isna(sp) else round(float(sp), 2), t]
-                     for w, d, sp, t in zip(grp.week, grp.dk, grp.offense_pct, grp.team)]
+        logs[pid] = [[int(w), round(float(d), 1), None if pd.isna(sp) else round(float(sp), 2), t, round(float(u), 1)]
+                     for w, d, sp, t, u in zip(grp.week, grp.dk, grp.offense_pct, grp.team, grp.ud)]
 
     ids = set(rw.index)
     df = pd.DataFrame(index=sorted(ids))
@@ -404,11 +421,15 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
         l4 = None if gp == 0 else float(r.dk_l4)
         prior_v = None if pd.isna(r.dk_prior) else float(r.dk_prior)
         # projection: 60/40 season/last-4, shrunk toward last season (k = 3 games) when available
-        if gp:
-            recent = 0.6 * season + 0.4 * l4 if gp >= 4 else season
-            proj = (gp * recent + 3 * prior_v) / (gp + 3) if prior_v is not None else recent
-        else:
-            proj = prior_v
+        def project(season, l4, prior_v):
+            if gp:
+                recent = 0.6 * season + 0.4 * l4 if gp >= 4 else season
+                return (gp * recent + 3 * prior_v) / (gp + 3) if prior_v is not None else recent
+            return prior_v
+        proj = project(season, l4, prior_v)
+        nn = lambda v: None if pd.isna(v) else float(v)
+        ud_s, ud_l, ud_p = (None if gp == 0 else nn(r.ud_season)), (None if gp == 0 else nn(r.ud_l4)), nn(r.ud_prior)
+        proj_ud = project(ud_s, ud_l, ud_p) if (gp == 0 or ud_s is not None) else proj
         # injury status
         status = "Healthy"
         detail = ""
@@ -451,6 +472,9 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
             prior_gp=0 if pd.isna(r.prior_gp) else int(r.prior_gp),
             prior_sd=None if pd.isna(r.prior_sd) else round(float(r.prior_sd), 2),
             g=logs.get(pid, []),
+            ud_season=None if ud_s is None else round(ud_s, 2), ud_l4=None if ud_l is None else round(ud_l, 2), ud_prior=None if ud_p is None else round(ud_p, 2),
+            proj_ud=None if proj_ud is None else round(float(proj_ud), 2),
+            prior_sd_ud=nn(r.prior_sd_ud) if "prior_sd_ud" in r else None,
             roster_code=roster_code, back=back, chance=chance,
         ))
     return out
@@ -495,6 +519,9 @@ def main():
     fits = fit_corr_cv([f.assign(season=y) for f, y in ((stats, season), (prior, season - 1), (prior2, season - 2))
                         if f is not None])
     print(f"fits: cv {fits['cv']} alpha {fits['alpha']} (WR1-WR2 r={fits['wr1_wr2']}, {fits['n_games']} team-games)")
+    fits_ud = fit_corr_cv([f.assign(season=y) for f, y in ((stats, season), (prior, season - 1), (prior2, season - 2))
+                           if f is not None], scorer=ud_points)
+    print(f"fits (Underdog): cv {fits_ud['cv']} alpha {fits_ud['alpha']}")
     players = build_players(stats, prior, roster, inj, last_week + 1, weeks_to_wc, snaps)
     print(f"{len(players)} players")
 
@@ -520,7 +547,7 @@ def main():
         season=season, through_week=last_week, weeks_to_wc=weeks_to_wc,
         field_set=bool(weeks_to_wc == 0), hfa=round(hfa, 2), game_sd=GAME_SD,
         team_order=TEAMS, teams=teams, n_sims=int(seeds.shape[0]),
-        fits=fits, team_margin=team_margins(g),
+        fits=fits, fits_ud=fits_ud, team_margin=team_margins(g),
         seeds="".join("".join(map(str, row)) for row in seeds.tolist()),
         players=players,
     )
