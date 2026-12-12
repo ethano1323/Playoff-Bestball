@@ -24,6 +24,8 @@ button:hover{border-color:#566070;background:#2e333b}
 button:disabled{opacity:.45;cursor:default}
 button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
 button.pri:hover{background:#2f6fd8}
+button.danger{color:#ff8a8f;border-color:#5a1a1d}
+button.danger:hover{background:#401518;border-color:#a11d22}
 button.sm{padding:1px 8px;font-size:13.5px}
 header button{background:#1e2530;color:#fff;border-color:#2f3946}
 nav{display:flex;gap:4px;padding:8px 16px 0;border-bottom:1px solid var(--line);background:var(--card)}
@@ -251,6 +253,7 @@ p.sm{margin:0 0 6px}
 <section class="tab" id="tab-drafts">
   <div class="card">
     <div class="bar" style="margin-bottom:8px"><h2 style="margin:0">My Drafts</h2><span class="sp" style="flex:1"></span>
+      <button id="deleteAllDrafts" class="danger">Delete all</button>
       <button id="exportDrafts">Export</button><label class="muted">Import <input type="file" id="importDrafts" accept=".json,application/json" style="width:190px"></label></div>
     <div id="dKpis"></div>
   </div>
@@ -263,7 +266,7 @@ p.sm{margin:0 0 6px}
     <div class="card"><h2>Player exposure</h2><div class="scroll" style="max-height:60vh"><div id="dPlayers"></div></div></div>
   </div>
   <details class="card desc" open><summary>Descriptions</summary><div class="desc-grid">
-    <div><h3>Saving</h3><p>Click <b>Save to My Drafts</b> on the Draft tab (it turns green once your roster is full). Saved drafts live in this browser. Use <b>Export</b>/<b>Import</b> to back them up or move them to another device.</p></div>
+    <div><h3>Saving &amp; deleting</h3><p>Click <b>Save to My Drafts</b> on the Draft tab (it turns blue once your roster is full). Saved drafts live in this browser. Delete one with <b>Delete</b> in All drafts or <b>Delete this draft</b> in View a draft, or clear everything with <b>Delete all</b> (each asks to confirm). Use <b>Export</b>/<b>Import</b> to back them up or move them to another device.</p></div>
     <div><h3>EV at draft vs EV now</h3><p><b>EV at draft</b> = finished-roster value when you saved (same scale as Best Build). <b>EV now</b> = the same roster re-scored with today's odds, injuries and ADP. It moves as teams' playoff chances change week to week. <b>Final-ready</b> = share of simulations where your Super Bowl lineup clears the bar. <b>R1</b> = expected starters playing Wild Card weekend.</p></div>
     <div><h3>Team exposure</h3><p>For each team, across your saved drafts: how often you own any of its players, how often you <b>stack</b> it (2+ players), your average stack size, how often you go mega (5+), and your average players per roster vs. the field's (from your ADP CSV). Green = you're heavier than the field, red = lighter.</p></div>
     <div><h3>Stack pairings &amp; shapes</h3><p><b>Stack pairings</b> = how often you've paired each AFC stack with each NFC stack, with average EV. <b>Shapes</b> = how often you build 1-, 2-, 3- and 4-stack rosters, your typical positional build, and how many players your stacks usually have.</p></div>
@@ -1393,6 +1396,7 @@ function renderDrafts(){
     $("#dView").innerHTML=`<div class="kv" style="margin-bottom:8px"><span>Build</span><b>${esc(d.label)}</b><span>EV at draft → now</span><b>${d.ev.toFixed(2)} → ${e?e.U.toFixed(2):"–"}</b>
       <span>Final-ready</span><b>${pct(d.ready)}${e?` → ${pct(e.ready)}`:""}</b><span>R1 starters</span><b>${d.r1.toFixed(1)}/6</b>
       <span class="muted">Saved</span><span class="muted">${new Date(d.date).toLocaleString()} · slot ${d.slot}${d.complete?"":" · incomplete"}</span></div>
+      <div class="bar" style="margin-bottom:8px"><button class="sm danger" data-ddel="${d.id}">Delete this draft</button></div>
       <table class="compact"><thead><tr><th>Pick</th><th>Player</th><th class="num">ADP then</th><th class="num" title="ADP minus your pick: + = you got him later than ADP">Value</th></tr></thead><tbody>`+
       d.picks.slice().sort((a,b)=>order[a.pos]-order[b.pos]||a.pick-b.pick).map(x=>{const v=x.adp-x.pick;
         return `<tr><td>R${x.round} · #${x.pick}</td><td><span class="pos ${x.pos}">${x.pos}</span> <b>${esc(x.name)}</b> <span class="pill">${esc(x.tdk)}</span></td><td class="num">${x.adp.toFixed(1)}</td><td class="num ${v>=3?"good":v<=-3?"bad":"muted"}">${v>0?"+":""}${v.toFixed(0)}</td></tr>`}).join("")+`</tbody></table>`}
@@ -1400,7 +1404,7 @@ function renderDrafts(){
   $("#dList").innerHTML=`<table class="compact"><thead><tr><th>#</th><th>Date</th><th class="num">Slot</th><th>Build</th><th class="num">EV draft</th><th class="num">EV now</th><th class="num">Final-ready</th><th class="num">R1</th><th></th></tr></thead><tbody>`+
     L.map((d,i)=>`<tr><td>${i+1}</td><td>${new Date(d.date).toLocaleDateString()}</td><td class="num">${d.slot}</td><td><span class="pill">${d.shape}-stack</span> ${esc(d.label)}</td>
       <td class="num">${d.ev.toFixed(2)}</td><td class="num">${now[i]?now[i].U.toFixed(2):"–"}</td><td class="num">${pct(d.ready)}</td><td class="num">${d.r1.toFixed(1)}</td>
-      <td><button class="sm" data-dview="${d.id}">View</button> <button class="sm" data-ddel="${d.id}" title="Delete this saved draft">×</button></td></tr>`).reverse().join("")+`</tbody></table>`;
+      <td style="white-space:nowrap"><button class="sm" data-dview="${d.id}">View</button> <button class="sm danger" data-ddel="${d.id}">Delete</button></td></tr>`).reverse().join("")+`</tbody></table>`;
   // ---- team exposure
   const T={};
   L.forEach((d,i)=>{const sm=draftSummary(d.picks);for(const [t,n] of Object.entries(sm.tc)){const o=T[t]||(T[t]={any:0,stack:0,stackN:0,mega:0,players:0,ev:0});
@@ -1437,9 +1441,14 @@ function renderDrafts(){
 }
 document.addEventListener("click",e=>{
   const v=e.target.closest("[data-dview]");if(v){$("#draftPick").value=v.dataset.dview;renderDrafts();$("#dView").scrollIntoView({behavior:"smooth",block:"center"});return}
-  const x=e.target.closest("[data-ddel]");if(x){if(!confirm("Delete this saved draft? This can't be undone."))return;ST.drafts=ST.drafts.filter(d=>d.id!==x.dataset.ddel);save();renderDrafts()}
+  const x=e.target.closest("[data-ddel]");if(x){const d=ST.drafts.find(q=>q.id===x.dataset.ddel);if(!d)return;
+    if(!confirm(`Delete this saved draft?\n\n${d.label} (saved ${new Date(d.date).toLocaleDateString()})\n\nThis can't be undone. Export first if you want a backup.`))return;
+    ST.drafts=ST.drafts.filter(q=>q.id!==d.id);save();renderDrafts()}
 });
 $("#saveDraft").addEventListener("click",saveDraft);
+$("#deleteAllDrafts").addEventListener("click",()=>{if(!ST.drafts.length)return;
+  if(!confirm(`Delete all ${ST.drafts.length} saved drafts?\n\nThis can't be undone. Export first if you want a backup.`))return;
+  ST.drafts=[];save();renderDrafts()});
 $("#draftPick").addEventListener("change",renderDrafts);
 $("#exportDrafts").addEventListener("click",()=>{const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),drafts:ST.drafts},null,1)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`my-drafts-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href)});
