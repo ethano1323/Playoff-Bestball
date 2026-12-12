@@ -23,6 +23,8 @@ REL = "https://github.com/nflverse/nflverse-data/releases/download"
 STATS_URL = REL + "/stats_player/stats_player_week_{s}.csv"
 INJ_URL = REL + "/injuries/injuries_{s}.csv"
 ROSTER_URL = REL + "/weekly_rosters/roster_weekly_{s}.csv"
+SNAP_URL = REL + "/snap_counts/snap_counts_{s}.csv"
+PLAYERS_URL = REL + "/players/players.csv"
 
 DIVS = {
     "AFC East": ["BUF", "MIA", "NE", "NYJ"], "AFC North": ["BAL", "CIN", "CLE", "PIT"],
@@ -298,7 +300,42 @@ def dk_points(s):
     return pts
 
 
-def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc):
+def fit_corr_cv(frames):
+    """From weekly logs (several seasons): position CV and QB1 <-> pass-catcher / RB1 correlations.
+    z = (dk - player season mean) / player season sd, among players with 6+ games and 6+ DK/g."""
+    s = pd.concat(frames)
+    s = s[(s.season_type == "REG") & s.position.isin(["QB", "RB", "WR", "TE"])].copy()
+    s["dk"] = dk_points(s)
+    g = s.groupby(["season", "player_id"])
+    s["n"] = g.dk.transform("size"); s["mu"] = g.dk.transform("mean"); s["sd"] = g.dk.transform("std")
+    s = s[(s.n >= 6) & (s.mu >= 6)].copy()
+    one = s.drop_duplicates(["season", "player_id"])
+    cv = (one.sd / one.mu).groupby(one.position).median().round(3).to_dict()
+    s["z"] = (s.dk - s.mu) / s.sd
+    r = one[["season", "player_id", "team", "position", "mu"]].copy()
+    r["rk"] = r.groupby(["season", "team", "position"]).mu.rank(ascending=False, method="first")
+    s = s.merge(r[["season", "player_id", "rk"]], on=["season", "player_id"])
+    s["role"] = s.position + s.rk.astype(int).astype(str)
+    P = s.pivot_table(index=["season", "week", "team"], columns="role", values="z")
+    alpha = {}
+    for slot in ["WR1", "WR2", "WR3", "TE1", "RB1"]:
+        d = P[["QB1", slot]].dropna()
+        alpha[slot] = round(float(max(0.0, d.QB1.corr(d[slot]))), 3) if len(d) > 200 else 0.0
+    wrwr = P[["WR1", "WR2"]].dropna()
+    return dict(cv=cv, alpha=alpha, n_games=int(len(P)),
+                wr1_wr2=round(float(wrwr.WR1.corr(wrwr.WR2)), 3))
+
+
+def team_margins(g):
+    """Average market-expected margin per team this season (spread lines, team perspective)."""
+    d = g[g.spread_line.notna()]
+    m = {t: [] for t in TEAMS}
+    for h, a, sp in zip(d.home_team, d.away_team, d.spread_line):
+        m[h].append(sp); m[a].append(-sp)
+    return {t: round(float(np.mean(v)), 2) if v else 0.0 for t, v in m.items()}
+
+
+def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
     pos_ok = ["QB", "RB", "WR", "TE"]
     stats = stats[(stats.season_type == "REG") & stats.position.isin(pos_ok)].copy()
     stats["dk"] = dk_points(stats)
@@ -310,11 +347,11 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc):
     if prior is not None:
         prior = prior[(prior.season_type == "REG") & prior.position.isin(pos_ok)].copy()
         prior["dk"] = dk_points(prior)
-        pr = prior.groupby("player_id").agg(prior_gp=("dk", "size"), dk_prior=("dk", "mean"),
+        pr = prior.groupby("player_id").agg(prior_gp=("dk", "size"), dk_prior=("dk", "mean"), prior_sd=("dk", "std"),
                                             prior_name=("player_display_name", "last"),
                                             prior_pos=("position", "last"))
     else:
-        pr = pd.DataFrame(columns=["prior_gp", "dk_prior", "prior_name", "prior_pos"])
+        pr = pd.DataFrame(columns=["prior_gp", "dk_prior", "prior_sd", "prior_name", "prior_pos"])
 
     # current roster (latest week) decides team + status
     rw = roster[roster.week == roster.week.max()]
@@ -335,6 +372,22 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc):
     inj = inj.sort_values("week")
     last_inj = inj.groupby("gsis_id").last()
     last_inj_week = inj.groupby("gsis_id").week.max()
+
+    # per-game logs: [week, dk, offense snap share, team]
+    logs = {}
+    st = stats[["player_id", "week", "dk", "team"]].copy()
+    if snaps is not None and len(snaps):
+        sn = snaps[snaps.week <= stats.week.max()]          # stats lag snaps by a few days
+        sn = sn[["gsis_id", "week", "offense_pct", "team"]].rename(columns={"gsis_id": "player_id", "team": "team_s"})
+        st = st.merge(sn, on=["player_id", "week"], how="outer")
+        st["team"] = st.team.fillna(st.team_s)
+        st = st[(st.dk.notna()) | (st.offense_pct.fillna(0) > 0)]
+        st["dk"] = st.dk.fillna(0.0)
+    else:
+        st["offense_pct"] = np.nan
+    for pid, grp in st.sort_values("week").groupby("player_id"):
+        logs[pid] = [[int(w), round(float(d), 1), None if pd.isna(sp) else round(float(sp), 2), t]
+                     for w, d, sp, t in zip(grp.week, grp.dk, grp.offense_pct, grp.team)]
 
     ids = set(rw.index)
     df = pd.DataFrame(index=sorted(ids))
@@ -395,6 +448,9 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc):
             dk_l4=None if l4 is None else round(l4, 2),
             dk_prior=None if prior_v is None else round(prior_v, 2),
             proj=round(float(proj), 2), status=status, injury=detail or "",
+            prior_gp=0 if pd.isna(r.prior_gp) else int(r.prior_gp),
+            prior_sd=None if pd.isna(r.prior_sd) else round(float(r.prior_sd), 2),
+            g=logs.get(pid, []),
             roster_code=roster_code, back=back, chance=chance,
         ))
     return out
@@ -428,9 +484,18 @@ def main():
 
     stats = load_csv(STATS_URL.format(s=season), args.local)
     prior = load_csv(STATS_URL.format(s=season - 1), args.local)
+    prior2 = load_csv(STATS_URL.format(s=season - 2), args.local)
     roster = load_csv(ROSTER_URL.format(s=season), args.local)
     inj = load_csv(INJ_URL.format(s=season), args.local)
-    players = build_players(stats, prior, roster, inj, last_week + 1, weeks_to_wc)
+    snaps = load_csv(SNAP_URL.format(s=season), args.local)
+    ids = load_csv(PLAYERS_URL, args.local)
+    if snaps is not None and ids is not None:
+        idmap = ids[["gsis_id", "pfr_id"]].dropna().drop_duplicates("pfr_id")
+        snaps = snaps[snaps.game_type == "REG"].merge(idmap, left_on="pfr_player_id", right_on="pfr_id", how="inner")
+    fits = fit_corr_cv([f.assign(season=y) for f, y in ((stats, season), (prior, season - 1), (prior2, season - 2))
+                        if f is not None])
+    print(f"fits: cv {fits['cv']} alpha {fits['alpha']} (WR1-WR2 r={fits['wr1_wr2']}, {fits['n_games']} team-games)")
+    players = build_players(stats, prior, roster, inj, last_week + 1, weeks_to_wc, snaps)
     print(f"{len(players)} players")
 
     wins_now = {t: 0.0 for t in TEAMS}; losses_now = dict(wins_now)
@@ -455,6 +520,7 @@ def main():
         season=season, through_week=last_week, weeks_to_wc=weeks_to_wc,
         field_set=bool(weeks_to_wc == 0), hfa=round(hfa, 2), game_sd=GAME_SD,
         team_order=TEAMS, teams=teams, n_sims=int(seeds.shape[0]),
+        fits=fits, team_margin=team_margins(g),
         seeds="".join("".join(map(str, row)) for row in seeds.tolist()),
         players=players,
     )
