@@ -220,7 +220,7 @@ p.sm{margin:0 0 6px}
       <div><h3>My roster · Position capital</h3><p>Each pick counts by round (R1–2 = 1, R3–4 = .75, R5–6 = .5, R7–8 = .3, R9+ = .15) against how many of that position can start at once (QB 1, RB 2, WR 3, TE 1). At 85% the position is <b>covered</b>: no more there beyond your minimum (Settings → Roster rules).</p></div>
       <div><h3>Position EV</h3><p>Best value at each position now vs. the expected best at your next pick (who's left simulated from ADP). <b>Draft EV</b> = finished-roster value if you take the best player at that position now. <b>Wait cost</b> = what waiting until your next pick loses; rows are sorted by it, so the position that drops off hardest is on top. <b>Likely next</b> = the player most often still there at your next pick.</p></div>
       <div><h3>Best SB Matchups</h3><p>Super Bowl matchups involving your teams: your lineup now, and the lineup if built with players you can still get (60 ADP simulations, adding only pieces that improve that lineup). <b>QB</b> = how often you land that matchup's starting QB (backups never count). If a key piece is taken, the matchup drops.</p></div>
-      <div><h3>Round outlook</h3><p>Expected starters and lineup in each DK round for your roster as it stands. <b>Final-ready</b> = share of simulations where your Super Bowl lineup clears the threshold. The Round-1 guardrail warns when fewer than 4 of 6 starters play Wild Card weekend.</p></div>
+      <div><h3>Round outlook</h3><p>Expected starters and lineup in each round for your roster as it stands. <b>Advance · typical</b> = chance your roster clears that round's gate (top k of n, from Settings) vs a typical roster drafted by ADP (green = 10%+ better, red = 20%+ worse). <b>Reach the final</b> = chance of clearing all three. <b>Final-ready</b> = share of simulations where your Super Bowl lineup clears the bar. A <b>Wild Card risk</b> warning appears when your R1 advance is 20%+ below typical.</p></div>
       <div><h3>Best Build</h3><p>About 20 specific builds (exact teams, up to 4 stacks, at most 6 from one team) across 1-, 2-, 3- and 4-team shapes, from your teams plus the most buildable teams left. A team's target is capped at your players + useful players you can realistically still get: a starting QB, RB ≥7, WR ≥6, TE ≥5 DK pts/g, take-now plus likely there at your next pick. All builds get 4 simulated finishes, and the best 8 get 8, against the same opponent picks. The top 5 by finished-roster EV appear. Small text = players you own → target, and the gap to #1 ± noise. <b>Best pick now</b> = that build's pick this turn.</p></div>
       <div><h3>Best Team to Build</h3><p>Each team's share of your remaining Super Bowl value within its conference: every matchup it could play in × the lineup you can still build for it × leverage. Matchup odds are flattened by the <b>Super Bowl odds weight</b> (Settings), so a strong build you can complete isn't buried under a thin build of the most likely team. <b>QB</b>: ✓ owned · % still there at your next pick · "now or never" (on the board now, likely gone by your next pick) · gone.</p></div>
       <div><h3>Team stacks</h3><p>Each playoff team's Super Bowl odds, field exposure (players per drafted roster, from your ADP CSV) and its players likely still there at your next pick. <b style="color:#4ade80">Green</b> team = drafted below its Super Bowl chances (odds share ÷ exposure share ≥ 1.25). <b style="color:#ff6b70">Red</b> = drafted above them (≤ 0.8). White = priced about right. Hover for the ratio.</p></div>
@@ -307,6 +307,7 @@ p.sm{margin:0 0 6px}
   <div class="card" style="max-width:960px">
     <h2>How the ranking works</h2>
     <p><b>Two sites, one model.</b> The DraftKings / Underdog switch at the top swaps the contest rules and keeps a separate ADP file, draft, settings and saved drafts for each. <b>DraftKings:</b> 6 drafters × 12 rounds, lineup QB, RB, WR, WR, TE, FLEX; full PPR with 3-point yardage bonuses. <b>Underdog:</b> 6 drafters × 10 rounds, lineup QB, RB, W/T, W/T, FLEX (TEs are just pass catchers, no TE slot); half PPR, no bonuses, fumble −2. Points reset each round on both. Everything below applies to both; "R1" etc. are the four playoff weeks.</p>
+    <p><b>Survival (v2.9).</b> Each round only counts as far as your roster gets through the rounds before it, simulation by simulation. 48 opponent rosters are drafted by ADP, stacking like real drafters (top stack ≈ 4). In every simulation, your lineup in each round is compared with theirs to get your chance of finishing top k of n. So a roster built on two likely 1 seeds loses its Super Bowl value in exactly the simulations where both have byes and it can't field a Wild Card lineup. R2/R3 reward stacks that keep advancing. Each round's advance ratio is square-rooted to keep simulations stable, and survival phases in as your roster fills.</p>
     <ol>
       <li><b>Simulated brackets.</b> Each simulation is one possible playoff: its seeds (from simulating the rest of the regular season), then who wins each game. DK R1 = Wild Card (1 seeds have a bye and score 0), R2 = Divisional, R3 = Conference Championship, R4 = Super Bowl.</li>
       <li><b>Teammate-aware projections.</b> Each player's DK points per game come from the games that match the expected playoff lineup. When a key teammate at an overlapping position is expected back, games he missed count less. When he's expected out, they count more. Overlaps: RB↔RB, WR/TE↔WR/TE, and the starting QB↔everyone. Games far from his usual snap share count less (role changes), and recent games count more. If someone only produced without a teammate who is returning, he's treated as a fill-in. Click a name to see exactly which teammates drive his number.</li>
@@ -338,7 +339,7 @@ const RNAMES=["Wild Card","Divisional","Conf Champ","Super Bowl"];
 const BACK_IDX={WC:1,DIV:2,CONF:3,SB:4,NEVER:9};
 const POSI={QB:0,RB:1,WR:2,TE:3};
 const SLOTIDX={WR1:0,WR2:1,WR3:2,TE1:3,RB1:4};
-const ND=256, ND_FAST=64, NS_FAST=1200, A_DRAWS=200, LOOK_K=24, ROLLOUTS=8, FD_K=8, FD_R=10, PLAN_N=20, PLAN_FINAL=8, PLAN_SHOW=5;
+const ND=256, ND_FAST=64, NS_FAST=1200, NS_SURV=800, A_DRAWS=200, LOOK_K=24, ROLLOUTS=8, FD_K=8, FD_R=10, PLAN_N=20, PLAN_FINAL=8, PLAN_SHOW=5;
 const FILLIN={QB:0.05,RB:0.45,WR:0.6,TE:0.5};       // share of output a fill-in keeps when the starter returns
 const KEYSNAP={QB:0.6,RB:0.35,WR:0.45,TE:0.45};     // avg snap share that makes a teammate "key"
 const MATCHUP_PER_PT=0.023;                          // ~0.5 implied pts per point of margin / ~22 team pts
@@ -362,7 +363,7 @@ if(UD){delete POSI.TE}                                // Underdog: WR and TE are
 const plab=pos=>UD&&pos==="WR"?"W/T":pos;              // position label in position-level tables
 const dpos=p=>p.dpos||p.pos;                           // the player's real position (for tags)
 const DEFAULT_SETTINGS=Object.assign({w:[15,10,25,50],thr:75,lev:75,matchup:1,look:1,cutMin:14,cutPct:50,adpStart:15,adpEnd:0,hideBelow:0.1,teams:6,rounds:12,
-  posMin:{QB:2,RB:2,WR:4,TE:2},posMax:{QB:2,RB:4,WR:6,TE:2},maxStacks:4,maxTeams:6,maxPerTeam:6,sbw:60},JSON.parse(JSON.stringify(SC.defaults)));
+  posMin:{QB:2,RB:2,WR:4,TE:2},posMax:{QB:2,RB:4,WR:6,TE:2},maxStacks:4,maxTeams:6,maxPerTeam:6,sbw:60,surv:100},JSON.parse(JSON.stringify(SC.defaults)));
 const SETTINGS_VER=4, KEY=SC.key;
 const ROUTE_PULL=0.2, AUTO_PULL=0.35;   // build routes / your own started stacks: take the stack player unless worth < 20% / 35% of the best pick     // a route takes its own team's best player unless he's worth < 20% of the best pick overall
 
@@ -380,6 +381,7 @@ function loadState(){
     st.settings.thr=DEFAULT_SETTINGS.thr;st.settings.lev=DEFAULT_SETTINGS.lev}            // bar + leverage changed meaning in v4
   else st.settings=Object.assign({},DEFAULT_SETTINGS,{teams:old.teams||6,rounds:old.rounds||DEFAULT_SETTINGS.rounds});
   st.settings.posMin=Object.assign({},DEFAULT_SETTINGS.posMin,st.settings.posMin||{});st.settings.posMax=Object.assign({},DEFAULT_SETTINGS.posMax,st.settings.posMax||{});
+  if(st.settings.surv==null)st.settings.surv=100;
   if(!Array.isArray(st.settings.adv)||st.settings.adv.length!==3)st.settings.adv=JSON.parse(JSON.stringify(DEFAULT_SETTINGS.adv));
   st.settingsVer=SETTINGS_VER;if(!Array.isArray(st.log))st.log=[];
   return st;
@@ -444,6 +446,7 @@ async function init(){
   D.byKey={};D.byKeyTeam={};D.byId={};D.teamPlayers={};
   for(const p of D.players){(D.byKey[p.key]=D.byKey[p.key]||[]).push(p);D.byKeyTeam[p.key+"|"+p.team]=p;D.byId[p.id]=p;
     (D.teamPlayers[p.team]=D.teamPlayers[p.team]||[]).push(p);if(!p.g)p.g=[]}
+  markInactive();
   const N=D.n_sims;SIM={N,seeds:new Int8Array(N*32),all:new Int32Array(N)};
   for(let i=0;i<N*32;i++)SIM.seeds[i]=D.seeds.charCodeAt(i)-48;
   for(let i=0;i<N;i++)SIM.all[i]=i;
@@ -498,6 +501,14 @@ function buildPool(src){
 }
 
 /* ============================== health ============================== */
+/* a "healthy" player who hasn't played in his team's last 3+ games is probably benched or quietly hurt:
+   his playoff chance drops to 25% (editable per player). Example: a QB who lost the job to the veteran now starting. */
+function markInactive(){
+  const tw={};for(const p of D.players)for(const g of p.g)if(g[3]===p.team)(tw[p.team]=tw[p.team]||new Set()).add(g[0]);
+  for(const p of D.players){const mine=p.g.filter(g=>g[3]===p.team);if(!mine.length||!tw[p.team])continue;
+    const last=Math.max(...mine.map(g=>g[0])),missed=[...tw[p.team]].filter(w=>w>last).length;
+    if(missed>=3&&p.back==="WC"&&p.chance>=0.9){p.chance=0.25;p.status=`Inactive ${missed} games`;p.inactive=missed}}
+}
 function healthOf(pp,dp){
   const o=pp?(ST.playerOv[pp.id]||{}):{},b=dp||(pp&&pp.data);
   const back=o.back||(b?b.back:"WC");
@@ -605,7 +616,7 @@ function buildMults(){
       mult[d]=Math.exp(s*z-s*s/2)}
   }
 }
-function refreshModel(){if(!POOL.length)return;computeProjections();assignSlots();buildMults();computeLmax()}
+function refreshModel(){if(!POOL.length)return;computeProjections();assignSlots();buildMults();computeLmax();computeField()}
 
 /* ============================== simulation ============================== */
 const teamOv=t=>ST.teamOv[t]||{};
@@ -637,7 +648,8 @@ function simulate(){
     }
     sbA[s]=champs[0];sbB[s]=champs[1];champ[s]=game(s,3,champs[0],champs[1],1,1,true);
   }
-  Object.assign(SIM,{play,champ,sbA,sbB,rating,opp,home});
+  const pk=new Int16Array(N);for(let s=0;s<N;s++)pk[s]=Math.min(sbA[s],sbB[s])*32+Math.max(sbA[s],sbB[s]);
+  Object.assign(SIM,{play,champ,sbA,sbB,rating,opp,home,pk});
   reweight();
 }
 function reweight(){
@@ -690,6 +702,83 @@ function computeLeverage(){
 }
 function levOf(a,b){const g=ST.settings.lev/100;if(!g||!RATIO)return 1;return clamp(Math.pow(RATIO[a]*RATIO[b],g/2),0.4,2.5)}
 const teamVisible=ti=>ti!=null&&SIM.team[ti].p*100>=ST.settings.hideBelow;
+
+/* ============================== advancement (survival) ==============================
+   Rounds 1-3 are "top k of n" gates against other rosters. Later rounds only count in the simulations where you get through.
+   The field = 48 opponent rosters drafted by noisy ADP (8 simulated drafts). In every simulation each round's field lineup
+   (mean, spread) comes from those rosters given which teams play; for R2/R3 the field is weighted by its own chance of surviving.
+   Your chance to advance = P(your score is top k of n), scores normal with lineup noise TAU (25% of the expected lineup). */
+const TAU=0.25,GZ=201,GR=25;
+let FIELD_STACK=3,FIELD_STATS=null,SURV_K=0.5;   // SURV_K damps each round's advance ratio: (P/typical)^0.5
+let FIELD=null;
+function gateTable(k,n){
+  const m=n-1,T=new Float32Array(GZ*GR),U=[],Wu=[];let wz=0;
+  for(let u=-4;u<=4.0001;u+=0.25){const w=Math.exp(-u*u/2);U.push(u);Wu.push(w);wz+=w}
+  const C=[];for(let j=0;j<k;j++){let c=1;for(let t=1;t<=j;t++)c=c*(m-j+t)/t;C.push(c)}
+  for(let ri=0;ri<GR;ri++)for(let zi=0;zi<GZ;zi++){const z=-5+zi*0.05,rho=ri*0.05;let P=0;
+    for(let a=0;a<U.length;a++){const q=1-Phi(z+rho*U[a]);let pa=0;for(let j=0;j<k&&j<=m;j++)pa+=C[j]*Math.pow(q,j)*Math.pow(1-q,m-j);P+=Wu[a]*pa}
+    T[ri*GZ+zi]=P/wz}
+  return T;
+}
+function gateP(T,z,rho){
+  let zi=(z+5)*20;zi=zi<0?0:zi>GZ-1?GZ-1:zi;let ri=rho*20;ri=ri<0?0:ri>GR-1?GR-1:ri;
+  const z0=zi|0,r0=ri|0,z1=z0<GZ-1?z0+1:z0,r1=r0<GR-1?r0+1:r0,fz=zi-z0,fr=ri-r0;
+  const a=T[r0*GZ+z0],b=T[r0*GZ+z1],c=T[r1*GZ+z0],d=T[r1*GZ+z1];
+  return (a+(b-a)*fz)*(1-fr)+(c+(d-c)*fz)*fr;
+}
+const survOn=()=>FIELD&&FIELD.ok&&FIELD.g>0;
+/* raw chance to clear round r's gate with expected lineup L, against field (mu, so) */
+const advP=(r,L,mu,so)=>gateP(FIELD.gt[r],(L-mu)/so,TAU*L/so);
+/* survival factor: advance chance relative to the field average (1 = typical roster), blended by the setting */
+const survG=(r,L,mu,so)=>1+FIELD.g*(advP(r,L,mu,so)/FIELD.pbar[r]-1);
+function computeField(){
+  const S=ST.settings,N=SIM.N,g=(S.surv??100)/100;
+  let h=(LEVVER*7919+N)|0;for(const p of POOL)h=(h*31+Math.round(p.mu*10*(1+p.av[0]+2*p.av[1]+3*p.av[2])+p.adp*7+(p.ti??40)))|0;
+  const key=[h,JSON.stringify(S.adv),S.teams,S.rounds,S.matchup,JSON.stringify(S.posMax)].join("|");
+  if(FIELD&&FIELD.key===key){FIELD.g=g;return}
+  const T=S.teams,R=S.rounds,gs=gaussFactory(mulberry32(4242)),rosters=[];
+  const pool=POOL.filter(p=>!p.noAdp&&p.ti!=null);
+  for(let dft=0;dft<8;dft++){
+    const ord=pool.map(p=>[p.adp+adpSd(p.adp)*gs(),p]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),used=new Set();
+    const rs=Array.from({length:T},()=>({pl:[],c:{QB:0,RB:0,WR:0,TE:0},t:{}}));
+    // opponents stack like real playoff drafters: a team they already own moves up their board FIELD_STACK picks per player owned (max 3)
+    const keyOf=new Map(ord.map((p,i)=>[p.id,i]));
+    for(let rd=0;rd<R;rd++)for(let j=0;j<T;j++){const ro=rs[rd%2?T-1-j:j];let best=null,bk=Infinity;
+      for(const q of ord){if(used.has(q.id)||ro.c[q.pos]>=(S.posMax[q.pos]??9))continue;const k=keyOf.get(q.id)-FIELD_STACK*Math.min(3,ro.t[q.ti]||0);
+        if(k<bk){bk=k;best=q}if(keyOf.get(q.id)-3*FIELD_STACK>bk)break}
+      if(!best)continue;used.add(best.id);ro.pl.push(best);ro.c[best.pos]++;ro.t[best.ti]=(ro.t[best.ti]||0)+1}
+    rs.forEach(r=>rosters.push(r.pl))}
+  FIELD_STATS={top:rosters.reduce((a,pl)=>{const c={};pl.forEach(p=>c[p.ti]=(c[p.ti]||0)+1);const v=Object.values(c).sort((x,y)=>y-x);return [a[0]+v[0]/rosters.length,a[1]+(v[1]||0)/rosters.length,a[2]+v.length/rosters.length]},[0,0,0])};
+  const K=rosters.length,FL=[0,1,2].map(()=>new Float32Array(K*N)),st=new Float64Array(8),play=SIM.play;
+  for(let i=0;i<K;i++){const pl=rosters[i],n=pl.length,tis=pl.map(p=>p.ti),pos=pl.map(p=>p.posi),pts=[0,1,2].map(r=>pl.map(p=>ptsR(p,r)));
+    for(let s=0;s<N;s++){const b=s*32;for(let r=0;r<3;r++){st.fill(0);const bit=1<<r,pr=pts[r];
+      for(let j=0;j<n;j++)if(play[b+tis[j]]&bit)pushS(st,0,pos[j],pr[j]);FL[r][i*N+s]=lineupOf(st,0)}}}
+  // field strength at each stage of the draft (a roster after n picks vs a finished one), so partial rosters are judged fairly
+  const stage=[0,1,2].map(()=>new Float64Array(R+1)),NSt=Math.min(N,1500),sumN=[0,1,2].map(()=>new Float64Array(R+1));
+  for(let i=0;i<K;i++){const pl=rosters[i];for(let s=0;s<NSt;s++){const b=s*32;for(let r=0;r<3;r++){st.fill(0);const bit=1<<r;let L=0;
+    for(let j=0;j<R;j++){if(j<pl.length){const p=pl[j];if(play[b+p.ti]&bit){pushS(st,0,p.posi,ptsR(p,r));L=lineupOf(st,0)}}sumN[r][j+1]+=L}}}}
+  for(let r=0;r<3;r++)for(let n=0;n<=R;n++)stage[r][n]=sumN[r][R]>0?Math.max(0.02,sumN[r][n]/sumN[r][R]):1;
+  const gt=S.adv.map(([k,n])=>gateTable(k,n)),mu=[0,1,2].map(()=>new Float32Array(N)),so=[0,1,2].map(()=>new Float32Array(N)),pbar=[0,0,0];
+  FIELD={key,g,gt,mu,so,pbar,K,stage,ok:false};
+  const wi=new Float64Array(K),P=new Float64Array(K),cp=new Float64Array(K);let reachBar=0;
+  for(let s=0;s<N;s++){wi.fill(1);cp.fill(1);
+    for(let r=0;r<3;r++){let sw=0,m=0,q=0;const F=FL[r];
+      for(let i=0;i<K;i++){const x=F[i*N+s],w=wi[i];sw+=w;m+=w*x;q+=w*x*x}
+      m/=sw;const o=Math.max(1,Math.sqrt(Math.max(0,q/sw-m*m)+(TAU*m)**2));mu[r][s]=m;so[r][s]=o;
+      let pb=0,mx=0;for(let i=0;i<K;i++){P[i]=advP(r,F[i*N+s],m,o);pb+=wi[i]*P[i]}
+      pbar[r]+=SIM.w[s]*pb/sw;
+      for(let i=0;i<K;i++){wi[i]*=P[i];cp[i]*=P[i];if(wi[i]>mx)mx=wi[i]}
+      if(mx>1e-12)for(let i=0;i<K;i++)wi[i]/=mx;else wi.fill(1)}
+    let cs=0;for(let i=0;i<K;i++)cs+=cp[i];reachBar+=SIM.w[s]*cs/K}
+  for(let r=0;r<3;r++)pbar[r]=Math.max(0.01,pbar[r]);
+  // 32 field-strength levels per round (quantiles of the field mean), so the engine can reuse advancement lookups
+  const NB=32,bin=[0,1,2].map(()=>new Uint8Array(N)),bmu=[0,1,2].map(()=>new Float64Array(NB)),bso=[0,1,2].map(()=>new Float64Array(NB));
+  for(let r=0;r<3;r++){const ord=Array.from({length:N},(_,i)=>i).sort((a,b)=>mu[r][a]-mu[r][b]),bw=new Float64Array(NB);
+    ord.forEach((s,i)=>{const b=Math.min(NB-1,(i*NB/N)|0),ws=SIM.w[s]+1e-12;bin[r][s]=b;bw[b]+=ws;bmu[r][b]+=ws*mu[r][s];bso[r][b]+=ws*so[r][s]});
+    for(let b=0;b<NB;b++){bmu[r][b]/=bw[b]||1;bso[r][b]/=bw[b]||1}}
+  Object.assign(FIELD,{NB,bin,bmu,bso});
+  FIELD.reachBar=reachBar;FIELD.ok=true;PWCACHE=new Map();
+}
 
 /* ============================== value engine ============================== */
 function refLineup(){
@@ -764,6 +853,7 @@ function accumulate(K,sims,wscale){
 }
 /* marginal value of each candidate to `roster` */
 function engine(roster,cands,o){
+  if(survOn())return engineSurv(roster,cands,o);
   const nd=o.nd||ND,RW=normW(),sims=o.sims||SIM.all,wscale=o.wscale||1,th=o.th;
   const myTeams=[...new Set(roster.map(p=>p.ti))],nT=myTeams.length,v=new Map(),cache=new Map();
   const rBit=roster.map(p=>1<<myTeams.indexOf(p.ti)),allMine=(1<<nT)-1;
@@ -795,24 +885,72 @@ function engine(roster,cands,o){
   }
   return v;
 }
-/* total value + round detail of a roster */
+/* engine with survival: each round counts only as far as you get through the rounds before it, simulation by simulation.
+   value = Σ_s w_s [ w1·L1 + S1·w2·L2 + S1·S2·w3·L3 + S1·S2·S3·w4·LEV·SBexcess ]
+   S_r = 1 + strength·((P_r / typical P_r)^0.5 − 1): advance chance vs a typical roster, damped (square root) so rollouts stay stable,
+   and phased in as the roster fills. R1 rewards Wild Card coverage; R2/R3 reward stacks that keep advancing.
+   Base values are computed once per call; each candidate only touches the simulations where his team plays. */
+function engineSurv(roster,cands,o){
+  const nd=o.nd||ND,RW=normW(),sims=o.sims||SIM.all,wscale=o.wscale||1,th=o.th,F=FIELD,play=SIM.play,pkA=SIM.pk,w=SIM.w,gt=F.gt,pb=F.pbar;
+  const myTeams=[...new Set(roster.map(p=>p.ti))],nT=myTeams.length,rBit=roster.map(p=>1<<myTeams.indexOf(p.ti)),NM=1<<nT;
+  const tbit=new Int8Array(32).fill(-1);myTeams.forEach((t,k)=>tbit[t]=k);
+  const stC=new Map(),pC=new Map(),NS=sims.length,stg=Math.min(ST.settings.rounds,roster.length+1),g=F.g*stg/ST.settings.rounds;   // survival phases in as the roster fills
+  const stOf=(r,m)=>{const k=r*65536+m;let e=stC.get(k);if(!e){const pr=[];for(let i=0;i<roster.length;i++)if(m&rBit[i])pr.push(roster[i]);const st=baseState(pr,r,nd);e={st,L:lineupOf(st,0)};stC.set(k,e)}return e};
+  const pairOf=k=>{let e=pC.get(k);if(e)return e;const a=(k/32)|0,b=k%32,present=roster.filter(p=>p.ti===a||p.ti===b),pt=pairTh(th,a,b);let st=null,U0=0;
+    if(present.length){st=baseState(present,3,nd);let s0=0;for(let d=0;d<nd;d++)s0+=Math.max(0,lineupOf(st,8*d)-pt.Teff);U0=s0/nd*pt.scale}
+    e={pt,present,st,U0};pC.set(k,e);return e};
+  const NB=F.NB,sc=[0,1,2].map(r=>F.stage[r][stg]),BMU=[0,1,2].map(r=>F.bmu[r].map(x=>x*sc[r])),BSO=[0,1,2].map(r=>F.bso[r].map(x=>Math.max(1,x*sc[r])));
+  const sv=(r,L,b)=>{const so=BSO[r][b];return 1+g*(Math.pow(gateP(gt[r],(L-BMU[r][b])/so,TAU*L/so)/pb[r],SURV_K)-1)};
+  // base, once per call: masks, field level, lineups, survival, Super Bowl excess
+  const M=new Uint16Array(NS*3),FB=new Uint8Array(NS*3),BL=new Float64Array(NS*3),BF=new Float64Array(NS*3),BX=new Float64Array(NS),WS=new Float64Array(NS),WL=new Float64Array(NS);
+  const fC=new Float64Array(3*NM*NB).fill(NaN);
+  for(let i=0;i<NS;i++){const s=sims[i];WS[i]=w[s]*wscale;WL[i]=WS[i]*LEV[s];
+    for(let r=0;r<3;r++){let m=0;for(let k=0;k<nT;k++)if(play[s*32+myTeams[k]]&(1<<r))m|=1<<k;
+      const j=i*3+r,b=F.bin[r][s],L=stOf(r,m).L,q=(r*NM+m)*NB+b;let f=fC[q];if(f!==f){f=sv(r,L,b);fC[q]=f}
+      M[j]=m;FB[j]=b;BL[j]=L;BF[j]=f}
+    const k=pkA[s];BX[i]=(tbit[(k/32)|0]>=0||tbit[k%32]>=0)?pairOf(k).U0:0}
+  const v=new Map(),LC=new Float64Array(3*NM),HC=new Float64Array(3*NM*NB),XC=new Float64Array(1024);
+  for(const p of cands){if(!teamVisible(p.ti)){continue}
+    const c=p.ti,pos=p.posi,bb=[ptsR(p,0),ptsR(p,1),ptsR(p,2)],b3=ptsR(p,3),mu=p.mult;LC.fill(NaN);HC.fill(NaN);XC.fill(NaN);
+    const hOf=(r,m,b)=>{const q=(r*NM+m)*NB+b;let h=HC[q];if(h!==h){const lq=r*NM+m;let y=LC[lq];if(y!==y){y=insL(stOf(r,m).st,0,pos,bb[r]);LC[lq]=y}h=sv(r,y,b);HC[q]=h}return h};
+    let D=0;
+    for(let i=0;i<NS;i++){const cb=play[sims[i]*32+c]&15;if(!cb||!WS[i])continue;
+      const j=i*3,L0=BL[j],L1=BL[j+1],L2=BL[j+2],f0=BF[j],f1=BF[j+1],f2=BF[j+2];
+      let n0=L0,n1=L1,n2=L2,h0=f0,h1=f1,h2=f2;
+      if((cb&1)&&bb[0]){h0=hOf(0,M[j],FB[j]);n0=LC[M[j]]}
+      if((cb&2)&&bb[1]){h1=hOf(1,M[j+1],FB[j+1]);n1=LC[NM+M[j+1]]}
+      if((cb&4)&&bb[2]){h2=hOf(2,M[j+2],FB[j+2]);n2=LC[2*NM+M[j+2]]}
+      const x=BX[i];let nx=x;
+      if((cb&8)&&b3){const k=pkA[sims[i]];let y=XC[k];
+        if(y!==y){const e=pairOf(k);if(!e.st)e.st=baseState(e.present,3,nd);let s1=0;for(let d=0;d<nd;d++)s1+=Math.max(0,insL(e.st,8*d,pos,b3*mu[d])-e.pt.Teff);y=s1/nd*e.pt.scale;XC[k]=y}
+        nx=y}
+      D+=WS[i]*(RW[0]*(n0-L0)+RW[1]*(h0*n1-f0*L1)+RW[2]*(h0*h1*n2-f0*f1*L2))+RW[3]*WL[i]*(h0*h1*h2*nx-f0*f1*f2*x)}
+    v.set(p.id,D)}
+  return v;
+}
+/* total value + round detail of a roster (simulation by simulation; with advancement when it's on) */
 function rosterEval(roster,o){
-  const nd=o.nd||ND,RW=normW(),sims=o.sims||SIM.all,wscale=o.wscale||1,th=o.th;
-  const K=[...new Set(roster.map(p=>p.ti))],{acc,M}=accumulate(K,sims,wscale);
-  const rounds=[0,1,2,3].map(()=>({L:0,f:0}));let U=0,ready=0;
-  for(let r=0;r<3;r++)for(let m=0;m<M;m++){const a=acc[r][m];if(!a)continue;
-    const present=roster.filter(p=>m&(1<<K.indexOf(p.ti))),st=baseState(present,r,nd),L=lineupOf(st,0);
-    U+=RW[r]*a*L;rounds[r].L+=a*L;rounds[r].f+=a*filledOf(st,0)}
-  const bc=new Map();
-  for(const pr of pairWeights(sims,wscale)){
-    const present=roster.filter(p=>p.ti===pr.a||p.ti===pr.b);
-    if(!present.length)continue;
-    const sk=present.map(p=>p.id).join(",");let b0=bc.get(sk);
-    if(!b0){const st=baseState(present,3,nd),L=new Float32Array(nd);let Ls=0;for(let d=0;d<nd;d++){L[d]=lineupOf(st,8*d);Ls+=L[d]}b0={L,Ls,f:filledOf(st,0)};bc.set(sk,b0)}
-    const pt=pairTh(th,pr.a,pr.b);let ex=0,rd=0;
-    for(let d=0;d<nd;d++){const L=b0.L[d];ex+=Math.max(0,L-pt.Teff);if(L>=pt.Tfull)rd++}
-    U+=RW[3]*pr.w*ex/nd*pt.scale;ready+=pr.raw*rd/nd;rounds[3].L+=pr.raw*b0.Ls/nd;rounds[3].f+=pr.raw*b0.f}
-  return {U,ready,rounds};
+  const nd=o.nd||ND,RW=normW(),sims=o.sims||SIM.all,wscale=o.wscale||1,th=o.th,play=SIM.play,w=SIM.w,on=survOn(),hasF=FIELD&&FIELD.ok;
+  const K=[...new Set(roster.map(p=>p.ti))],nT=K.length,rBit=roster.map(p=>1<<K.indexOf(p.ti)),tbit=new Int8Array(32).fill(-1);K.forEach((t,k)=>tbit[t]=k);
+  const rounds=[0,1,2,3].map(()=>({L:0,f:0})),adv=[0,0,0],stC=new Map(),pC=new Map();let U=0,ready=0,reach=0,wsum=0;
+  const stg=Math.max(1,Math.min(ST.settings.rounds,roster.length)),gR=on?FIELD.g*stg/ST.settings.rounds:0;
+  const stOf=(r,m)=>{const k=r*65536+m;let e=stC.get(k);if(!e){const pr=[];for(let i=0;i<roster.length;i++)if(m&rBit[i])pr.push(roster[i]);const st=baseState(pr,r,nd);e={L:lineupOf(st,0),f:filledOf(st,0)};stC.set(k,e)}return e};
+  const pairOf=k=>{let e=pC.get(k);if(e)return e;const a=(k/32)|0,b=k%32,present=roster.filter(p=>p.ti===a||p.ti===b);e=null;
+    if(present.length){const pt=pairTh(th,a,b),st=baseState(present,3,nd);let ex=0,rd=0,Ls=0;
+      for(let d=0;d<nd;d++){const L=lineupOf(st,8*d);Ls+=L;ex+=Math.max(0,L-pt.Teff);if(L>=pt.Tfull)rd++}
+      e={ex:ex/nd*pt.scale,rd:rd/nd,Ls:Ls/nd,f:filledOf(st,0)}}
+    pC.set(k,e);return e};
+  for(let i=0;i<sims.length;i++){const s=sims[i],ws=w[s]*wscale;if(!ws)continue;wsum+=ws;
+    let sp=1,pr=1,v=0;
+    for(let r=0;r<3;r++){let m=0;for(let k=0;k<nT;k++)if(play[s*32+K[k]]&(1<<r))m|=1<<k;
+      const e=stOf(r,m);rounds[r].L+=ws*e.L;rounds[r].f+=ws*e.f;v+=RW[r]*sp*e.L;
+      if(hasF){const sc=FIELD.stage[r][stg],P=advP(r,e.L,FIELD.mu[r][s]*sc,FIELD.so[r][s]*sc);adv[r]+=ws*P;pr*=P;if(on)sp*=1+gR*(Math.pow(P/FIELD.pbar[r],SURV_K)-1)}}
+    reach+=ws*pr;
+    const k=SIM.pk[s],e4=(tbit[(k/32)|0]>=0||tbit[k%32]>=0)?pairOf(k):null;
+    if(e4){v+=RW[3]*LEV[s]*sp*e4.ex;ready+=ws*e4.rd;rounds[3].L+=ws*e4.Ls;rounds[3].f+=ws*e4.f}
+    U+=ws*v}
+  const z=wsum||1;
+  return {U,ready,rounds,adv:hasF?adv.map(x=>x/z):null,reach:hasF?reach/z:null};
 }
 
 /* ============================== board ============================== */
@@ -886,7 +1024,7 @@ function oppOrder(pool,g){const k=pool.map(p=>[p.noAdp?1e4+p.adp:p.adp+adpSd(p.a
 /* simulate the rest of the draft: opponents pick by (noisy) ADP order, you take the best Now+ (optionally limited to `allow` teams) */
 function rolloutCtx(B){
   const S=ST.settings,T=S.teams,R=S.rounds;
-  const sims=SIM.all.subarray(0,Math.min(NS_FAST,SIM.N));let wsum=0;for(const s of sims)wsum+=SIM.w[s];
+  const sims=SIM.all.subarray(0,Math.min(survOn()?NS_SURV:NS_FAST,SIM.N));let wsum=0;for(const s of sims)wsum+=SIM.w[s];
   const myPicks=[];for(let k=B.nMine+1;k<=R;k++)myPicks.push(pickNo(ST.slot,k,T));
   return {B,sims,wscale:1/(wsum||1),myPicks,thFinal:thresholds(R),hideNever:$("#hideNever").checked};
 }
@@ -906,7 +1044,7 @@ function rollout(ctx,order,forced,route){
       if(!rt){const st=Object.entries(tc).filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,4);     // stacks you've started (2+)
         if(st.length){rt={quota:{}};st.forEach(([t,n])=>rt.quota[t]=Math.min(7,Math.max(4,n+1)));pull=AUTO_PULL}}
       const inRoute=p=>rt&&rt.quota[p.ti]!=null&&(tc[p.ti]||0)<rt.quota[p.ti];
-      const cand=open.filter((p,i)=>i<35||inRoute(p));
+      const cand=open.filter((p,i)=>i<(survOn()?30:35)||inRoute(p));
       if(!cand.length)break;
       const v=engine(roster,cand,{th:thresholds(roster.length),sims,wscale,nd:ND_FAST});
       let bv=-Infinity;for(const p of cand){const x=v.get(p.id)||0;if(x>bv){bv=x;pick=p}}
@@ -1264,16 +1402,20 @@ function renderSide(B){
     mineP.map((t,i)=>pathRow(t,i,"p")).join("")+`</tbody></table>`:`<span class="muted">Draft players to see your paths.</span>`;
   // outlook
   const ev=rosterEval(B.mine,{th:thresholds(S.rounds)}),dist=sbDistribution(B);
-  let h=`<table class="compact"><thead><tr><th>${SC.short} round</th><th class="num">Weight</th><th class="num" title="Expected starting slots filled">Starters</th><th class="num" title="Expected lineup points">Lineup</th></tr></thead><tbody>`;
+  const A=ev.adv,PB=FIELD&&FIELD.ok?FIELD.pbar:null;
+  let h=`<table class="compact"><thead><tr><th>${SC.short} round</th><th class="num">Weight</th><th class="num" title="Expected starting slots filled">Starters</th><th class="num" title="Expected lineup points">Lineup</th><th class="num" title="Chance your roster as it stands clears this round's gate (top k of n), vs a typical roster drafted by ADP">Advance · typical</th></tr></thead><tbody>`;
   const RW=normW();
-  ev.rounds.forEach((o,r)=>h+=`<tr><td>R${r+1} ${RNAMES[r]}</td><td class="num">${pct(RW[r])}</td><td class="num">${o.f.toFixed(1)}/${SC.nStart}</td><td class="num">${o.L.toFixed(1)}</td></tr>`);
+  ev.rounds.forEach((o,r)=>{const adv=A&&r<3?`<span style="color:${A[r]>=PB[r]*1.1?"#4ade80":A[r]<=PB[r]*0.8?"#ff6b70":"inherit"}">${pct(A[r])}</span> <span class="muted">· ${pct(PB[r])}</span>`:"";
+    h+=`<tr><td>R${r+1} ${RNAMES[r]}</td><td class="num">${pct(RW[r])}</td><td class="num">${o.f.toFixed(1)}/${SC.nStart}</td><td class="num">${o.L.toFixed(1)}</td><td class="num">${adv}</td></tr>`});
   h+=`</tbody></table><div class="kv" style="margin-top:6px">
     <span title="Value of your roster as it stands. The build planner shows the value of finished rosters.">Roster EV so far</span><b>${ev.U.toFixed(2)}</b>
     <span title="Share of simulations where your Super Bowl lineup reaches ${ST.settings.thr}% of the best lineup that matchup allows">Final-ready (≥ ${ST.settings.thr}% of matchup's best)</span><b>${pct(dist.ready,1)}</b>
     <span class="muted">SB-round score range (median / 90th / 99th)</span><span class="muted">${dist.p50.toFixed(0)} / ${dist.p90.toFixed(0)} / ${dist.p99.toFixed(0)}</span>
+    ${ev.reach!=null?`<span title="Chance your roster as it stands gets through R1, R2 and R3, vs a typical roster drafted by ADP">Reach the final</span><b>${pct(ev.reach,1)} <span class="muted">· typical ${pct(FIELD.reachBar,1)}</span></b>`:""}
     <span class="muted">Bar right now (rises each pick)</span><span class="muted">${Math.round(B.th.thrF*B.th.ramp*100)}% of matchup's best</span></div>`;
   {const [k1,n1]=ST.settings.adv[0],need=SC.nStart-2;
-   if(B.nMine>=6&&ev.rounds[0].f<need)h+=`<div class="warn">Round-1 guardrail: only ${ev.rounds[0].f.toFixed(1)} of ${SC.nStart} starters are expected to play Wild Card weekend (1 seeds have a bye). ${k1} of ${n1} advance, so add a Wild Card–playing QB/RB/WR if the price is close.</div>`}
+   if(A&&B.nMine>=3&&A[0]<PB[0]*0.8)h+=`<div class="warn">Wild Card risk: your roster gets through R1 (top ${k1} of ${n1}) in ${pct(A[0])} of simulations vs ${pct(PB[0])} for a typical roster: ${ev.rounds[0].f.toFixed(1)} of ${SC.nStart} starters play Wild Card weekend. Players on Wild Card teams (especially a QB) gain value until this closes${survOn()?"; the board already accounts for it":""}.</div>`;
+   else if(B.nMine>=6&&ev.rounds[0].f<need)h+=`<div class="warn">Round-1 guardrail: only ${ev.rounds[0].f.toFixed(1)} of ${SC.nStart} starters are expected to play Wild Card weekend (1 seeds have a bye). ${k1} of ${n1} advance, so add a Wild Card–playing QB/RB/WR if the price is close.</div>`}
   $("#outlook").innerHTML=h;
   // stacks
   const teams=D.teams.map((t,i)=>i).filter(teamVisible).sort((a,b)=>SIM.team[b].round[3]-SIM.team[a].round[3]);
@@ -1367,6 +1509,7 @@ function renderSettings(){
    `</tbody></table><div class="bar" style="margin-top:6px"><button data-act="advWeights">Set R1–R3 from advancement</button></div>`+
    `<h2 style="margin-top:14px">Model</h2>`+
    row("Super Bowl bar","Your SB lineup counts only above this % of the best lineup that matchup allows (what the strongest finalists holding those teams would field). Higher = a stack has to be closer to complete to matter.","thr",40,100,5)+
+   row("Wild Card survival","Later rounds count only as far as your roster gets through the earlier ones, simulation by simulation, against 48 simulated opponent rosters (the advancement table above sets the gates). 100% = full effect: a roster that can't field a Wild Card lineup loses its Super Bowl value in exactly the simulations where its teams have byes. 0% = old additive model.","surv",0,100,5)+
    row("Super Bowl odds weight","How much Super Bowl likelihood counts in the final round. 100% = pure probability. Lower = more weight on how strong a build you can actually complete (ADP already prices in team strength).","sbw",20,100,5)+
    row("Leverage strength","Teams drafted below their Super Bowl chances get boosted, and teams drafted above them get cut (odds share ÷ draft-exposure share). 0 = off.","lev",0,150,5)+
    chk("Playoff matchup scaling","Scale each team's points by its likely playoff opponents vs. its regular-season schedule.","matchup")+
@@ -1430,7 +1573,7 @@ document.addEventListener("change",e=>{
     if(S.posMin[t.dataset.pos]>S.posMax[t.dataset.pos]){if(t.dataset.posrule==="posMin")S.posMax[t.dataset.pos]=v;else S.posMin[t.dataset.pos]=v}
     renderSettings();changed();return}
   if(t.dataset.num){ST.settings[t.dataset.num]=Math.max(1,+t.value||1);if(ST.slot>ST.settings.teams)ST.slot=1;buildControls();computeLeverage();renderSettings();changed();return}
-  if(t.dataset.set){if(t.dataset.set==="lev"||t.dataset.set==="sbw")computeLeverage();if(t.dataset.set==="hideBelow")renderTeams();changed();return}
+  if(t.dataset.set){if(t.dataset.set==="lev"||t.dataset.set==="sbw")computeLeverage();if(t.dataset.set==="surv"&&FIELD)FIELD.g=ST.settings.surv/100;if(t.dataset.set==="hideBelow")renderTeams();changed();return}
 });
 document.addEventListener("input",e=>{
   const t=e.target;
