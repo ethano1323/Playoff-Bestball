@@ -625,7 +625,8 @@ function contextProj(p,dp,aOf,cvPos){
     if(k.a>=0.5&&nWith<=1&&k.s2>=0.36){const f=FILLIN[p.pos],ff=nWith===0?f:(1+f)/2;m=m*(1-k.s2*k.a*(1-ff));note=nWith===0?"only produced without him: fill-in":"1 game with him: partial fill-in"}
     ctx.push({name:k.t.name,pos:k.t.pos,a:k.a,s2:k.s2,nWith,nWo,note});
   }
-  if(dp.dk_prior!=null&&dp.prior_gp>=4)m=(neff*m+2*dp.dk_prior)/(neff+2);
+  // last season counts as 2 extra games, unless he changed teams since (a different role, e.g. Walker SEA → KC)
+  if(dp.dk_prior!=null&&dp.prior_gp>=4&&!(dp.prior_team&&dp.prior_team!==team))m=(neff*m+2*dp.dk_prior)/(neff+2);
   const cvP=cvPos[p.pos]||0.6,cvObs=m0>1?sd/m0:cvP;
   const cv=clamp((neff*cvObs+6*cvP)/(neff+6),0.25,1.2);
   return {mu:Math.max(0,m),cv,ctx,neff,snapRef,m0};
@@ -1396,7 +1397,7 @@ function editRow(p,cols){
   const mf=p.ti!=null?[0,1,2,3].map(r=>MF[p.ti*4+r].toFixed(2)).join(" / "):"–";
   return `<tr class="edit"><td colspan="${cols}">
    <div class="bar"><b>${esc(p.name)}</b>
-    <span class="muted">${d?`GP ${d.gp} · season ${d.dk_season??"–"} · last 4 ${d.dk_l4??"–"} · last yr ${d.dk_prior??"–"} ${SC.short}/g · teammate-aware model <b>${p.muModel.toFixed(1)}</b>`:"No nflverse stats match: projection uses a position fallback"}
+    <span class="muted">${d?`GP ${d.gp} · season ${d.dk_season??"–"} · last 4 ${d.dk_l4??"–"} · last yr ${d.dk_prior??"–"}${d.prior_team&&d.prior_team!==p.team&&d.dk_prior!=null?` <span title="Last season was with ${esc(dkTeam(d.prior_team))}: a different role, so it isn't used">(${esc(dkTeam(d.prior_team))}, not used)</span>`:""} ${SC.short}/g · teammate-aware model <b>${p.muModel.toFixed(1)}</b>`:"No nflverse stats match: projection uses a position fallback"}
     ${d&&d.injury?` · injury: ${esc(d.injury)} (${esc(d.status)})`:""}</span></div>
    <div class="muted" style="margin-top:4px">Context: ${ctx}</div>
    <div class="muted" style="margin-top:2px">Boom/bust spread ${Math.round(p.cv*100)}% of his average${p.slot?` · correlation slot ${p.slot}`:""}${p.snapRef!=null?` · usual snap share ${Math.round(p.snapRef*100)}%`:""} · matchup factor R1–R4 ${mf}</div>
