@@ -1222,10 +1222,17 @@ function genBuilds(B,paths){
     for(const [t,k] of Object.entries(quota)){if(t==="undefined")return;q[t]=Math.max(own[t]||0,Math.min(k,cap,ob[t]))}
     if(Object.values(q).some(k=>k<2))return;                                   // every team in a build is a real, gettable stack
     if(Object.entries(quota).some(([t,k])=>q[t]<Math.min(k,cap)-1))return;     // drop builds the board can't realistically fill
+    // must fit what you already own: your existing stacks join the build, other targets shrink to fit your remaining picks
+    const S=ST.settings;for(const [t,k] of Object.entries(own))if(k>=2&&q[t]==null)q[t]=k;
+    const loose=Object.entries(own).filter(([t,k])=>k===1&&q[t]==null).length;        // one-offs you already have
+    let tot=Object.values(q).reduce((a,b)=>a+b,0)+loose;
+    while(tot>S.rounds){let bt=null,bk=0;for(const [t,k] of Object.entries(q)){const room=k-Math.max(own[t]||0,2);if(room>0&&k>bk){bk=k;bt=t}}
+      if(bt==null)return;q[bt]--;tot--}
+    if(Object.keys(q).length>S.maxStacks||Object.keys(q).length+loose>S.maxTeams)return;
     label=label.replace(/([A-Z]{2,3}) (\d)/g,(m,tm,k)=>{const ti=D.tIdx[nflTeam(tm)];return ti!=null&&q[ti]!=null?`${tm} ${q[ti]}`:m});
     const key=Object.entries(q).sort().map(x=>x.join(":")).join("|");if(seen.has(key))return;seen.add(key);
-    const tot=Object.values(q).reduce((a,b)=>a+b,0);
-    out.push({type,label,quota:q,runs:[],h:Object.entries(q).reduce((a,[t,k])=>a+sc(+t)*k/tot,0)})};
+    const qs=Object.values(q).reduce((a,b)=>a+b,0);
+    out.push({type,label,quota:q,runs:[],h:Object.entries(q).reduce((a,[t,k])=>a+sc(+t)*k/qs,0)})};
   const lab=(t,k)=>`${tn(t)} ${k}`,ord2=(a,b)=>(own[a]||0)>(own[b]||0)||((own[a]||0)===(own[b]||0)&&sc(a)>=sc(b))?[a,b]:[b,a];
   const SH=SC.shapes,M=SH.mega;
   // 1 team: one mega stack + one-offs
