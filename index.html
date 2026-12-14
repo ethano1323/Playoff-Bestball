@@ -125,6 +125,7 @@ p.sm{margin:0 0 6px}
   <h1><span class="sname">DK</span> NFL Playoff Best Ball · Draft Assistant</h1>
   <span class="siteSw" title="Each site keeps its own ADP file, draft, settings and saved drafts"><button data-site="dk">DraftKings</button><button data-site="ud">Underdog</button></span>
   <span class="meta" id="meta">Loading data…</span>
+  <button id="refreshBtn" title="Rebuild the model data now (odds, injuries, stats) with your GitHub Action, then reload it. Your draft is kept. Set up in Settings → Data refresh">⟳ Refresh data</button>
   <span class="sp"></span>
   <label style="color:#aab3c2">ADP CSV <input type="file" id="adpFile" accept=".csv,text/csv" style="color:#aab3c2;width:190px"></label>
   <button id="exampleAdp" title="Loads a made-up ADP list for testing only">Example ADP</button>
@@ -150,6 +151,7 @@ p.sm{margin:0 0 6px}
     <button id="saveDraft" title="Save this roster to My Drafts">Save to My Drafts</button>
     <button id="reset">Reset draft</button>
   </div>
+  <div id="refreshNote" class="card" style="display:none"></div>
   <div id="noAdp" class="card warn" style="display:none"><span class="adpHelp">Upload your DraftKings ADP CSV (columns: <b>Name, Position, ADP, Team</b>)</span> with the button at the top right, or click <b>Example ADP</b> to try the tool with a made-up list.</div>
   <div class="layout">
     <div class="main">
@@ -423,6 +425,73 @@ const pAvailAt=(p,pick)=>1-Phi((pick-p.adp)/adpSd(p.adp));
 function normW(){const t=ST.settings.w.reduce((a,b)=>a+b,0)||1;return ST.settings.w.map(x=>x/t)}
 
 /* ============================== data ============================== */
+/* ============================== data refresh ==============================
+   The site is static, so fresh data comes from the GitHub Action. With a GitHub token (Settings → Data refresh) the button
+   starts the Action, waits for it, downloads the new data.json straight from the repo and reloads; your draft is kept.
+   Without a token it loads the newest data.json the daily run already built. */
+const GH_KEY="pbb_gh",sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function ghCfg(){let c={};try{c=JSON.parse(localStorage.getItem(GH_KEY)||"{}")}catch(e){}
+  const m=location.hostname.match(/^([^.]+)\.github\.io$/i);
+  if(m){c.owner=c.owner||m[1];c.repo=c.repo||location.pathname.split("/").filter(Boolean)[0]||`${m[1]}.github.io`}
+  c.workflow=c.workflow||"update-data.yml";return c}
+async function gh(path,opt={}){const c=ghCfg();
+  const r=await fetch("https://api.github.com"+path,{...opt,headers:{Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28",Authorization:`Bearer ${c.token}`,...(opt.headers||{})}});
+  if(!r.ok){let m="";try{m=(await r.json()).message||""}catch(e){}
+    const hint=r.status===401?" (token wrong or expired)":r.status===403?" (token is missing a permission: Actions read & write, Contents read)":r.status===404?" (check owner / repo / workflow file name, and that the token can see this repo)":"";
+    throw new Error(`GitHub ${r.status} ${m}${hint}`)}
+  return r}
+const dataAgeH=()=>{const t=Date.parse(String(D.updated).replace(" UTC","Z").replace(" ","T"));return isNaN(t)?0:(Date.now()-t)/36e5};
+function snapshot(){return {updated:D.updated,teams:Object.fromEntries(D.teams.map(t=>{const i=D.tIdx[t.team];return [t.team,[SIM.team[i].p,SIM.team[i].round[3],SIM.team[i].win]]})),
+  players:Object.fromEntries(D.players.map(p=>[p.id,[p.name,p.team,p.pos,p.status,p.back,Math.round((p.chance||0)*100)]]))}}
+function stashAndReload(fresh){
+  try{sessionStorage.setItem("pbb_prev",JSON.stringify(snapshot()))}catch(e){}
+  try{sessionStorage.setItem("pbb_data",JSON.stringify(fresh))}catch(e){}
+  save();location.reload()}
+async function refreshData(){
+  const btn=$("#refreshBtn");if(btn.disabled)return;btn.disabled=true;const set=t=>btn.textContent=t,c=ghCfg(),t0=Date.now(),secs=()=>Math.round((Date.now()-t0)/1000);
+  try{
+    if(!c.token){set("Checking…");const f=await (await fetch("data/data.json?v="+Date.now(),{cache:"no-store"})).json();
+      if(f.updated>D.updated)return stashAndReload(f);
+      showNote(`<b>You already have the newest data</b> (built ${esc(D.updated)}). It's rebuilt automatically once a day. To rebuild it now (new odds, injuries, stats), connect GitHub in <b>Settings → Data refresh</b>; the button will then run the update for you.`);return}
+    const repo=`/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`;
+    set("Starting…");const ref=(await (await gh(repo)).json()).default_branch;
+    await gh(`${repo}/actions/workflows/${encodeURIComponent(c.workflow)}/dispatches`,{method:"POST",body:JSON.stringify({ref})});
+    let run=null;const since=new Date(t0-120000).toISOString();
+    for(let i=0;i<72;i++){await sleep(5000);
+      const j=await (await gh(`${repo}/actions/workflows/${encodeURIComponent(c.workflow)}/runs?event=workflow_dispatch&per_page=5&created=${encodeURIComponent(">="+since)}`)).json();
+      run=(j.workflow_runs||[]).find(r=>Date.parse(r.created_at)>=t0-20000)||null;
+      if(run&&run.status==="completed")break;
+      set(run?`Building data… ${secs()}s`:`Queued… ${secs()}s`)}
+    if(!run||run.status!=="completed")throw new Error("the update is still running after 6 minutes; check the Actions tab, then click Refresh again");
+    if(run.conclusion!=="success")throw new Error(`the update run ended as "${run.conclusion}"; open Actions → Update model data to see the red step`);
+    set("Downloading…");let fresh=null;
+    try{fresh=await (await gh(`${repo}/contents/data/data.json?ref=${encodeURIComponent(ref)}`,{headers:{Accept:"application/vnd.github.raw"}})).json()}
+    catch(e){for(let i=0;i<36&&!fresh;i++){set(`Waiting for site… ${secs()}s`);await sleep(5000);
+      const f=await (await fetch("data/data.json?v="+Date.now(),{cache:"no-store"})).json();if(f.updated>D.updated)fresh=f}}
+    if(!fresh)throw new Error("the new data didn't show up; wait a minute and click Refresh again");
+    stashAndReload(fresh);
+  }catch(e){showNote(`<b style="color:#ff6b70">Refresh failed:</b> ${esc(e.message)}`)}
+  finally{btn.disabled=false;set("⟳ Refresh data")}
+}
+function showNote(html){const n=$("#refreshNote");n.style.display="";n.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start"><div>${html}</div><button onclick="this.closest('#refreshNote').style.display='none'">Close</button></div>`;
+  document.querySelector('nav button[data-tab="draft"]')?.click()}
+/* after a refresh: what moved (odds ≥ 2 points, injury status changes, players new to the data) */
+function reportChanges(){let prev=null;try{prev=JSON.parse(sessionStorage.getItem("pbb_prev")||"null")}catch(e){}
+  if(!prev)return;sessionStorage.removeItem("pbb_prev");
+  const now=snapshot(),rows=[];
+  for(const t of D.teams.map(x=>x.team)){const a=prev.teams[t],b=now.teams[t];if(!a||!b)continue;const d=[b[0]-a[0],b[1]-a[1],b[2]-a[2]];
+    if(Math.abs(d[0])>=0.02||Math.abs(d[1])>=0.02)rows.push({t,a,b,d,k:Math.abs(d[0])+2*Math.abs(d[1])})}
+  rows.sort((x,y)=>y.k-x.k);
+  const f=(x,d)=>`${pct(x)} <span style="color:${d>0?"#4ade80":"#ff6b70"}">${d>0?"+":"−"}${(Math.abs(d)*100).toFixed(1)}</span>`;
+  const inPool=new Set(POOL.filter(p=>p.data).map(p=>p.data.id)),ch=[];
+  for(const p of D.players){if(!inPool.has(p.id))continue;const a=prev.players[p.id];const b=now.players[p.id];
+    if(!a){ch.push(`${esc(p.name)} (${esc(dkTeam(p.team))}) new in the data`);continue}
+    if(a[3]!==b[3]||a[4]!==b[4]||Math.abs(a[5]-b[5])>=10)ch.push(`<b>${esc(p.name)}</b> (${esc(dkTeam(p.team))} ${p.pos}): ${esc(a[3])} ${a[5]}% → <b>${esc(b[3])} ${b[5]}%</b>${b[4]!==a[4]?` · back by ${b[4]}`:""}`)}
+  showNote(`<b>Data refreshed</b>: ${esc(prev.updated)} → ${esc(now.updated)}. Your draft and overrides are unchanged.
+    ${rows.length?`<table class="compact" style="width:auto;margin-top:6px"><thead><tr><th>Team</th><th class="num">Playoffs</th><th class="num">Plays SB</th><th class="num">Wins SB</th></tr></thead><tbody>${
+      rows.slice(0,12).map(r=>`<tr><td>${esc(dkTeam(r.t))}</td><td class="num">${f(r.b[0],r.d[0])}</td><td class="num">${f(r.b[1],r.d[1])}</td><td class="num">${f(r.b[2],r.d[2])}</td></tr>`).join("")}</tbody></table>`:`<div class="muted">No team's playoff or Super Bowl odds moved 2+ points.</div>`}
+    <div style="margin-top:6px">${ch.length?`<b>Injury / status changes (your ADP players):</b><br>${ch.slice(0,25).join("<br>")}${ch.length>25?`<br>…and ${ch.length-25} more`:""}`:`<span class="muted">No injury or status changes for players in your ADP file.</span>`}</div>`)}
+
 function applySite(){
   document.querySelectorAll(".siteSw button").forEach(b=>b.classList.toggle("on",b.dataset.site===SITE));
   document.querySelectorAll(".sname").forEach(e=>e.textContent=SC.name);
@@ -437,8 +506,10 @@ function applySite(){
 }
 async function init(){
   applySite();
+  $("#refreshBtn").addEventListener("click",refreshData);
   try{const r=await fetch("data/data.json",{cache:"no-cache"});D=await r.json()}
   catch(e){$("#meta").textContent="Could not load data/data.json. Run the GitHub Action, then hard-refresh.";return}
+  try{const st=sessionStorage.getItem("pbb_data");if(st){const f=JSON.parse(st);if(f.updated>D.updated)D=f;else sessionStorage.removeItem("pbb_data")}}catch(e){}
   if(!D.fits)D.fits={cv:{QB:.48,RB:.58,WR:.64,TE:.66},alpha:{WR1:.35,WR2:.36,WR3:.32,TE1:.31,RB1:.1}};
   if(!D.team_margin)D.team_margin={};
   if(UD)toUnderdogScoring();
@@ -452,7 +523,7 @@ async function init(){
   for(let i=0;i<N;i++)SIM.all[i]=i;
   // shared team-level random draws (common random numbers keep rankings stable)
   TEAMLAT=new Float32Array(32*6*ND);const g=gaussFactory(mulberry32(424242));for(let i=0;i<TEAMLAT.length;i++)TEAMLAT[i]=g();
-  $("#meta").textContent=`Data ${D.updated} · ${D.season} season through week ${D.through_week} · `+
+  const ageH=dataAgeH();$("#meta").innerHTML=`Data ${esc(D.updated)}${ageH>=24?` <b style="color:#ffb86b">(${Math.round(ageH)} h old)</b>`:""} · ${D.season} season through week ${D.through_week} · `+
     (D.field_set?"playoff field set":`${D.weeks_to_wc} reg-season week(s) left`)+` · ${N.toLocaleString()} sims · ${SC.short} scoring`+
     (UD&&D.udMissing?" (estimated: run the GitHub Action once for exact Underdog points)":"");
   $("#nsims").textContent=N.toLocaleString();
@@ -1494,6 +1565,23 @@ function gateSens(k,n){const key=k+"/"+n;if(GSCACHE[key])return GSCACHE[key];con
     E+=Math.exp(lc+(m-k)*Math.log(F)+(k-1)*Math.log(1-F))*ph*ph*dx}
   return GSCACHE[key]=E/(k/n)}
 function suggestW(S){const base=[15,10,25],s1=gateSens(1,6);return S.adv.map(([k,n],i)=>Math.round(base[i]*gateSens(k,n)/s1))}
+function ghSettingsHtml(){const c=ghCfg(),i=(id,v,ph,t="text")=>`<input id="${id}" type="${t}" value="${esc(v||"")}" placeholder="${ph}" style="width:240px" autocomplete="off">`;
+  return `<h2 style="margin-top:18px">Data refresh (GitHub)</h2>
+  <p class="muted sm">The <b>⟳ Refresh data</b> button can rebuild the data on demand: new odds from the latest spreads, injuries, stats. It runs your repo's <b>Update model data</b> Action, waits about 1–2 minutes, then loads the result and shows what changed. Your draft is kept. This needs a GitHub token, saved only in this browser and shared by the DraftKings and Underdog modes. Without one, the button loads the newest data from the daily run.</p>
+  <table class="compact" style="width:auto"><tbody>
+   <tr><td>Owner</td><td>${i("gh_owner",c.owner,"your GitHub username")}</td></tr>
+   <tr><td>Repository</td><td>${i("gh_repo",c.repo,"dk-playoff-bestball")}</td></tr>
+   <tr><td>Workflow file</td><td>${i("gh_wf",c.workflow,"update-data.yml")}</td></tr>
+   <tr><td>Token</td><td>${i("gh_token",c.token?"••••••••":"","github_pat_…","password")} ${c.token?'<span style="color:#4ade80">saved</span>':'<span class="muted">none</span>'}</td></tr>
+  </tbody></table>
+  <div class="bar" style="margin-top:6px"><button data-act="ghSave" class="pri">Save</button><button data-act="ghTest">Test connection</button><button data-act="ghForget">Forget token</button><span id="ghMsg" class="muted"></span></div>
+  <details style="margin-top:6px"><summary>How to make the token (2 minutes)</summary><ol class="sm">
+   <li>GitHub → your picture → <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
+   <li>Name it (e.g. "best ball refresh"), expiration <b>90 days</b> (covers the playoffs).</li>
+   <li><b>Repository access → Only select repositories</b> → pick this repo only.</li>
+   <li><b>Permissions → Repository permissions:</b> <b>Actions: Read and write</b> (to start the update) and <b>Contents: Read-only</b> (to download the result right away). Metadata: Read-only is added automatically. Nothing else.</li>
+   <li><b>Generate token</b>, copy it (starts with <code>github_pat_</code>), paste it above, <b>Save</b>, then <b>Test connection</b>.</li></ol>
+   <p class="sm muted">Safety: with those settings the token can only start this repo's Actions and read its files; it can't change code or touch other repos. It's stored in this browser only (anyone using this browser profile could use it). Your other *.github.io sites share this storage, so don't paste it anywhere else, and revoke it on GitHub any time.</p></details>`}
 function renderSettings(){
   const S=ST.settings;
   const row=(label,help,key,min,max,step,idx,unit="%")=>{const v=idx==null?S[key]:S[key][idx];
@@ -1529,7 +1617,7 @@ function renderSettings(){
    row("Hide teams below","Teams under this playoff chance never appear on the board.","hideBelow",0,15,0.1)+
    `<div class="bar" style="margin-top:10px"><label>Drafters <input type="number" min="2" max="12" data-num="teams" value="${S.teams}"></label>
     <label>Rounds <input type="number" min="1" max="20" data-num="rounds" value="${S.rounds}"></label>
-    <button data-act="resetSettings">Reset settings</button></div>`;
+    <button data-act="resetSettings">Reset settings</button></div>`+ghSettingsHtml();
 }
 
 /* ============================== controls ============================== */
@@ -1555,6 +1643,16 @@ document.addEventListener("click",e=>{
   else if(act==="there"){delete ST.taken[id];ST.there[id]=true}
   else if(act==="unpick"){ST.mine=ST.mine.filter(x=>x!==id);ST.log=ST.log.filter(l=>l.id!==id)}
   else if(act==="resetp"){delete ST.playerOv[id]}
+  else if(act==="ghSave"||act==="ghTest"||act==="ghForget"){const c=ghCfg(),msg=$("#ghMsg");
+    if(act==="ghForget"){delete c.token;localStorage.setItem(GH_KEY,JSON.stringify(c));renderSettings();$("#ghMsg").textContent="Token removed from this browser.";return}
+    const tk=$("#gh_token").value.trim();Object.assign(c,{owner:$("#gh_owner").value.trim(),repo:$("#gh_repo").value.trim(),workflow:$("#gh_wf").value.trim()||"update-data.yml"});
+    if(tk&&!/^•+$/.test(tk))c.token=tk;localStorage.setItem(GH_KEY,JSON.stringify(c));
+    if(act==="ghSave"){renderSettings();$("#ghMsg").textContent="Saved.";return}
+    msg.textContent="Testing…";const repo=`/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`;
+    (async()=>{try{if(!c.token)throw new Error("save a token first");await gh(repo);const w=await (await gh(`${repo}/actions/workflows/${encodeURIComponent(c.workflow)}`)).json();
+      let contents="Contents read OK";try{await gh(`${repo}/contents/data/adp_example.csv`)}catch(e){contents="no Contents permission (refresh still works, it just waits for the site to redeploy)"}
+      msg.innerHTML=`<span style="color:#4ade80">Connected</span>: ${esc(c.owner)}/${esc(c.repo)} · workflow "${esc(w.name)}" (${esc(w.state)}) · ${contents}`}
+     catch(e){msg.innerHTML=`<span style="color:#ff6b70">${esc(e.message)}</span>`}})()}
   else if(act==="advWeights"){const w=suggestW(ST.settings);ST.settings.w=[w[0],w[1],w[2],ST.settings.w[3]];renderSettings();reweight()}
   else if(act==="resetSettings"){ST.settings=JSON.parse(JSON.stringify(DEFAULT_SETTINGS));buildControls();renderSettings();reweight();renderTeams()}
   changed();
@@ -1833,7 +1931,7 @@ makeGutter("g2",x=>{const S=document.querySelector(".sides").getBoundingClientRe
     ST.layoutW.a=Math.round(clamp(x-S.left-6,260,S.width-12-260))},
   ()=>{delete ST.layoutW.a});
 applyLayout();
-init();
+init().then(()=>{try{if(SIM&&D&&D.players)reportChanges()}catch(e){console.error(e)}});
 </script>
 </body>
 </html>
