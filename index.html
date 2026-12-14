@@ -328,6 +328,8 @@ p.sm{margin:0 0 6px}
 </main>
 
 <script>
+const IS_WORKER=typeof self!=="undefined"&&!!self.__PBB_WORKER;
+const PBB_SRC=IS_WORKER?null:(document.currentScript?document.currentScript.textContent:null);
 "use strict";
 /* ============================== constants ============================== */
 const DK2NFL={LAR:"LA",JAC:"JAX",WSH:"WAS",LVR:"LV",ARZ:"ARI",BLT:"BAL",CLV:"CLE",HST:"HOU",SD:"LAC",STL:"LA",OAK:"LV",KCC:"KC",GNB:"GB",NWE:"NE",NOR:"NO",SFO:"SF",TAM:"TB"};
@@ -342,7 +344,7 @@ const KEYSNAP={QB:0.6,RB:0.35,WR:0.45,TE:0.45};     // avg snap share that makes
 const MATCHUP_PER_PT=0.023;                          // ~0.5 implied pts per point of margin / ~22 team pts
 /* ============================== site (DraftKings / Underdog) ============================== */
 /* Everything that differs between the two sites lives here. Each site keeps its own ADP, draft, settings and saved drafts. */
-const SITE=(()=>{let q=null;try{q=new URLSearchParams(location.search).get("site")}catch(e){}
+const SITE=(()=>{if(IS_WORKER)return self.__PBB_SITE==='ud'?'ud':'dk';let q=null;try{q=new URLSearchParams(location.search).get("site")}catch(e){}
   if(q==="ud"||q==="dk"){try{localStorage.setItem("pbb_site",q)}catch(e){}return q}
   try{return localStorage.getItem("pbb_site")==="ud"?"ud":"dk"}catch(e){return "dk"}})();
 const SITES={
@@ -487,6 +489,55 @@ function reportChanges(){let prev=null;try{prev=JSON.parse(sessionStorage.getIte
       rows.slice(0,12).map(r=>`<tr><td>${esc(dkTeam(r.t))}</td><td class="num">${f(r.b[0],r.d[0])}</td><td class="num">${f(r.b[1],r.d[1])}</td><td class="num">${f(r.b[2],r.d[2])}</td></tr>`).join("")}</tbody></table>`:`<div class="muted">No team's playoff or Super Bowl odds moved 2+ points.</div>`}
     <div style="margin-top:6px">${ch.length?`<b>Injury / status changes (your ADP players):</b><br>${ch.slice(0,25).join("<br>")}${ch.length>25?`<br>…and ${ch.length-25} more`:""}`:`<span class="muted">No injury or status changes for players in your ADP file.</span>`}</div>`)}
 
+/* ============================== all CPU cores (Web Workers) ==============================
+   The heavy steps (2-pick EV, Best Build and Draft EV simulations) are split across workers, each running this same
+   script on its own copy of the model. Same seeds and same inputs, so the numbers are identical to one core; if anything
+   goes wrong the page falls back to one core. */
+let D_RAW=null,WP=null;
+const NWORK=IS_WORKER?0:(()=>{let f=null;try{f=localStorage.getItem("pbb_workers")}catch(e){}   // "0" = one core (troubleshooting)
+  if(f!=null&&f!=="")return Math.max(0,Math.min(8,+f||0));return Math.max(0,Math.min(6,((typeof navigator!=="undefined"&&navigator.hardwareConcurrency)||2)-1))})();
+let WSTATE={hideNever:false},WSIG=null,WB=null,WCTX=null;
+function hideNeverOn(){return IS_WORKER?!!WSTATE.hideNever:!!(document.querySelector("#hideNever")||{}).checked}
+function poolInit(){
+  if(IS_WORKER||WP||!NWORK||!PBB_SRC||!D_RAW||typeof Worker==="undefined")return;
+  try{
+    const stub=`self.__PBB_WORKER=true;self.__PBB_SITE=${JSON.stringify(SITE)};
+const __S=new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?(()=>""):k==="checked"?false:k==="length"?0:__S,apply:()=>__S,set:()=>true});
+self.document={querySelector:()=>__S,querySelectorAll:()=>[],getElementById:()=>__S,addEventListener(){},createElement:()=>__S,body:__S};
+self.localStorage={getItem:()=>null,setItem(){},removeItem(){}};self.sessionStorage=self.localStorage;self.alert=()=>{};self.confirm=()=>false;\n`;
+    const url=URL.createObjectURL(new Blob([stub+PBB_SRC],{type:"text/javascript"}));
+    WP={ws:[],seq:0,pend:new Map(),ready:0,dead:false};
+    for(let i=0;i<NWORK;i++){const w=new Worker(url);
+      w.onmessage=e=>{const cb=WP.pend.get(e.data.id);if(cb){WP.pend.delete(e.data.id);cb(e.data)}};
+      w.onerror=e=>{console.error("worker error",e.message);poolKill()};
+      WP.ws.push(w);
+      wcall(w,{type:"init",raw:D_RAW}).then(r=>{if(r&&r.ok){WP.ready++;if(poolReady()&&BOARD&&!EVRES)changed()}else poolKill()})}
+  }catch(e){console.error(e);WP=null}
+}
+function poolKill(){if(!WP||WP.dead)return;WP.dead=true;WP.ws.forEach(w=>w.terminate());const cbs=[...WP.pend.values()];WP.pend.clear();cbs.forEach(cb=>cb(null))}
+const poolReady=()=>!!(WP&&!WP.dead&&WP.ws.length&&WP.ready===WP.ws.length);
+function wcall(w,msg){return new Promise(res=>{const id=++WP.seq;WP.pend.set(id,res);w.postMessage({...msg,id})})}
+async function poolRun(kind,jobs,common){
+  if(!poolReady())return null;
+  const st={...ST,drafts:[]},n=Math.min(WP.ws.length,jobs.length),chunks=Array.from({length:n},()=>[]);jobs.forEach((j,k)=>chunks[k%n].push(k));
+  const outs=await Promise.all(chunks.map((c,i)=>wcall(WP.ws[i],{type:"task",kind,jobs:c.map(k=>jobs[k]),common,st,ver:VER,hideNever:hideNeverOn()})));
+  if(outs.some(o=>!o||o.err)){console.error("worker task failed",(outs.find(o=>o&&o.err)||{}).err);poolKill();return null}
+  const res=new Array(jobs.length);chunks.forEach((c,i)=>c.forEach((k,x)=>res[k]=outs[i].res[x]));return res;
+}
+function workerOnMessage(e){const m=e.data;
+  try{
+    if(m.type==="init"){D_RAW=m.raw;D=JSON.parse(m.raw);setupD();postMessage({id:m.id,ok:true});return}
+    ST=m.st;WSTATE.hideNever=m.hideNever;
+    const sig=JSON.stringify([ST.adpDate,ST.adpCsv?ST.adpCsv.length:0,ST.adpCsv?ST.adpCsv.slice(0,200):"",ST.teamOv,ST.settings]);
+    if(sig!==WSIG){POOL=[];if(ST.adpCsv)buildPool(ST.adpCsv);simulate();WSIG=sig;WB=null}
+    if(!WB||WB.ver!==m.ver){VER=m.ver;EVRES=null;WB=computeBoard();WCTX=null}
+    const B=WB,c=m.common;let res;
+    if(m.kind==="ev2"){const RK1=new Map(c.rank.map((id,i)=>[id,i]));res=m.jobs.map(id=>ev2For(B,POOL.byId[id],c.orders,c.m,RK1))}
+    else{if(!WCTX)WCTX=rolloutCtx(B);res=m.jobs.map(j=>rollout(WCTX,c.ords[j.ord],j.forced?POOL.byId[j.forced]:null,j.quota?{quota:j.quota}:null))}
+    postMessage({id:m.id,res});
+  }catch(err){postMessage({id:m.id,err:String(err&&err.stack||err)})}
+}
+
 function applySite(){
   document.querySelectorAll(".siteSw button").forEach(b=>b.classList.toggle("on",b.dataset.site===SITE));
   document.querySelectorAll(".sname").forEach(e=>e.textContent=SC.name);
@@ -499,12 +550,8 @@ function applySite(){
     try{localStorage.setItem("pbb_site",b.dataset.site)}catch(e){}
     const u=new URL(location.href);u.searchParams.delete("site");location.href=u.toString()}));
 }
-async function init(){
-  applySite();
-  $("#refreshBtn").addEventListener("click",refreshData);
-  try{const r=await fetch("data/data.json",{cache:"no-cache"});D=await r.json()}
-  catch(e){$("#meta").textContent="Could not load data/data.json. Run the GitHub Action, then hard-refresh.";return}
-  try{const st=sessionStorage.getItem("pbb_data");if(st){const f=JSON.parse(st);if(f.updated>D.updated)D=f;else sessionStorage.removeItem("pbb_data")}}catch(e){}
+/* model data setup shared by the page and its workers (no page access) */
+function setupD(){
   if(!D.fits)D.fits={cv:{QB:.48,RB:.58,WR:.64,TE:.66},alpha:{WR1:.35,WR2:.36,WR3:.32,TE1:.31,RB1:.1}};
   if(!D.team_margin)D.team_margin={};
   if(UD)toUnderdogScoring();
@@ -518,13 +565,21 @@ async function init(){
   for(let i=0;i<N;i++)SIM.all[i]=i;
   // shared team-level random draws (common random numbers keep rankings stable)
   TEAMLAT=new Float32Array(32*6*ND);const g=gaussFactory(mulberry32(424242));for(let i=0;i<TEAMLAT.length;i++)TEAMLAT[i]=g();
+}
+async function init(){
+  applySite();
+  $("#refreshBtn").addEventListener("click",refreshData);
+  try{const r=await fetch("data/data.json",{cache:"no-cache"});D_RAW=await r.text();D=JSON.parse(D_RAW)}
+  catch(e){$("#meta").textContent="Could not load data/data.json. Run the GitHub Action, then hard-refresh.";return}
+  try{const st=sessionStorage.getItem("pbb_data");if(st){const f=JSON.parse(st);if(f.updated>D.updated){D=f;D_RAW=st}else sessionStorage.removeItem("pbb_data")}}catch(e){}
+  setupD();const N=D.n_sims;
   const ageH=dataAgeH();$("#meta").innerHTML=`Data ${esc(D.updated)}${ageH>=24?` <b style="color:#ffb86b">(${Math.round(ageH)} h old)</b>`:""} · ${D.season} season through week ${D.through_week} · `+
     (D.field_set?"playoff field set":`${D.weeks_to_wc} reg-season week(s) left`)+` · ${N.toLocaleString()} sims · ${SC.short} scoring`+
     (UD&&D.udMissing?" (estimated: run the GitHub Action once for exact Underdog points)":"");
   $("#nsims").textContent=N.toLocaleString();
   buildControls();
   if(ST.adpCsv)buildPool(ST.adpCsv);
-  simulate();renderTeams();renderSettings();changed();
+  simulate();renderTeams();renderSettings();poolInit();changed();
 }
 /* Underdog: swap every DK number for its Underdog (half PPR) twin. Older data files without them get a rough conversion. */
 function toUnderdogScoring(){
@@ -1035,7 +1090,7 @@ function computeBoard(){
   for(const p of POOL){if(mineSet.has(p.id)||ST.taken[p.id]||ST.there[p.id])continue;
     if(curPick>cutoff(p))autoGone.add(p.id);else if(curPick>p.adp+0.5)falling.add(p.id)}
   const avail=POOL.filter(p=>!mineSet.has(p.id)&&!ST.taken[p.id]&&!autoGone.has(p.id));
-  const hideNever=$("#hideNever").checked;
+  const hideNever=hideNeverOn();
   const vis=avail.filter(p=>teamVisible(p.ti)&&!(hideNever&&health(p).back==="NEVER"));
   const th=thresholds(nMine),PA=posAllowed(mine),TC=teamCounts(mine);
   const V=engine(mine,vis,{th});
@@ -1097,7 +1152,7 @@ function rolloutCtx(B){
   const S=ST.settings,T=S.teams,R=S.rounds;
   const sims=SIM.all.subarray(0,Math.min(survOn()?NS_SURV:NS_FAST,SIM.N));let wsum=0;for(const s of sims)wsum+=SIM.w[s];
   const myPicks=[];for(let k=B.nMine+1;k<=R;k++)myPicks.push(pickNo(ST.slot,k,T));
-  return {B,sims,wscale:1/(wsum||1),myPicks,thFinal:thresholds(R),hideNever:$("#hideNever").checked};
+  return {B,sims,wscale:1/(wsum||1),myPicks,thFinal:thresholds(R),hideNever:hideNeverOn()};
 }
 function rollout(ctx,order,forced,route){
   const {B,sims,wscale,myPicks,thFinal,hideNever}=ctx;
@@ -1134,6 +1189,16 @@ function rollout(ctx,order,forced,route){
 }
 const posShape=runs=>{const c={};runs.forEach(r=>{const k=`QB ${r.pos.QB} · RB ${r.pos.RB} · WR ${r.pos.WR} · TE ${r.pos.TE}`;c[k]=(c[k]||0)+1});
   return Object.entries(c).sort((a,b)=>b[1]-a[1])[0][0]};
+/* 2-pick EV of X: value now + expected best value at your next pick with X on your roster.
+   Only players who could be best at your next pick are re-scored: the top 60 by value now, plus X's teammates. */
+function ev2For(B,X,orders,m,RK1){
+  if(!B.nextPick)return X.val;
+  const others=B.vis.filter(p=>p.id!==X.id&&(p.ti===X.ti||(RK1.get(p.id)??99)<60)),v2=engine(B.mine.concat([X]),others,{th:thresholds(B.nMine+1)});
+  const sorted=others.map(p=>[p.id,v2.get(p.id)||0]).sort((a,b)=>b[1]-a[1]);
+  let tot=0;for(const ord of orders){const t=new Set();for(const id of ord){if(t.size>=m)break;if(id!==X.id)t.add(id)}
+    for(const [id,v] of sorted){if(t.has(id))continue;tot+=v;break}}
+  return X.val+tot/orders.length;
+}
 function runLookahead(B,gen){
   const S=ST.settings;
   if(!S.look||B.done||!POOL.length||!B.vis.length){EVRES={ver:B.ver,ev:new Map(),full:new Map(),ebase:0,posEV:null,fullDone:true};finishLook(gen);if(!B.done)runPlanner(gen);return}
@@ -1141,7 +1206,7 @@ function runLookahead(B,gen){
   const m=B.nextPick?B.nextPick-B.curPick-1:0,g=gaussFactory(mulberry32(777+B.curPick));
   const orders=[];for(let a=0;a<A_DRAWS;a++)orders.push(oppOrder(B.avail,g).slice(0,m+1));
   const takenSet=(ord,excl)=>{const s=new Set();for(const id of ord){if(s.size>=m)break;if(id!==excl)s.add(id)}return s};
-  const sortedBase=[...B.vis].sort((a,b)=>b.val-a.val);
+  const sortedBase=[...B.vis].sort((a,b)=>b.val-a.val),RK1=new Map(sortedBase.map((p,i)=>[p.id,i]));
   const expNext=(sorted,valOf,excl)=>{if(!B.nextPick)return 0;let tot=0;
     for(const ord of orders){const t=takenSet(ord,excl);for(const p of sorted){if(p.id===excl||t.has(p.id))continue;tot+=valOf(p);break}}
     return tot/orders.length};
@@ -1156,11 +1221,7 @@ function runLookahead(B,gen){
   const th2=thresholds(B.nMine+1);
   const step1=()=>{if(gen!==GEN)return;const t0=performance.now();
     while(i<list.length&&performance.now()-t0<35){const X=list[i++];
-      if(!B.nextPick){ev.set(X.id,X.val);continue}
-      const others=B.vis.filter(p=>p.id!==X.id),v2=engine(B.mine.concat([X]),others,{th:th2});
-      const sorted=others.map(p=>[p.id,v2.get(p.id)||0]).sort((a,b)=>b[1]-a[1]);
-      let tot=0;for(const ord of orders){const t=takenSet(ord,X.id);for(const [id,v] of sorted){if(t.has(id))continue;tot+=v;break}}
-      ev.set(X.id,X.val+tot/orders.length)}
+      ev.set(X.id,ev2For(B,X,orders,m,RK1))}
     $("#evStatus").textContent=`2-pick EV ${i}/${list.length}…`;
     if(i<list.length)setTimeout(step1,0);else{EVRES={ver:B.ver,ev,full:new Map(),ebase,posEV,m,fullDone:false};renderBoard();setTimeout(()=>runPlanner(gen,stage2),0)}};
   /* ---- stage 2: Draft EV = value of the FINISHED roster if you take him now (paired simulations) ---- */
@@ -1181,6 +1242,8 @@ function runLookahead(B,gen){
       while(j<flist.length&&performance.now()-t0<35){const X=flist[j],pl=planFor(X);runs.get(X.id).push(rollout(ctx,ords[r],X,pl));if(++r>=FD_R){r=0;j++}}
       $("#evStatus").textContent=`Draft EV ${j}/${flist.length}…`;
       if(j<flist.length){setTimeout(step2,0);return}
+      finish2()};
+    const finish2=()=>{
       const full=new Map();let best=-Infinity;
       for(const [id,rs] of runs){const n=rs.length,U=rs.reduce((a,x)=>a+x.U,0)/n;best=Math.max(best,U);
         const pl=planFor(POOL.byId[id]);
@@ -1190,7 +1253,17 @@ function runLookahead(B,gen){
       for(const [id,f] of full){f.delta=f.U-best;const d=f.runs.map((x,k)=>x.U-bR[k].U),md=d.reduce((a,b)=>a+b,0)/d.length;
         f.se=Math.sqrt(d.reduce((a,b)=>a+(b-md)**2,0)/Math.max(1,d.length-1)/d.length)}
       EVRES.full=full;EVRES.fullDone=true;finishLook(gen)};
+    if(poolReady()){$("#evStatus").textContent=`Draft EV (${WP.ws.length} cores)…`;
+      const jobs=[];for(const X of flist){const pl=planFor(X);for(let r=0;r<FD_R;r++)jobs.push({ord:r,forced:X.id,quota:pl?pl.quota:null})}
+      poolRun("roll",jobs,{ords}).then(res=>{if(gen!==GEN)return;if(!res){j=0;r=0;runs.forEach(a=>a.length=0);step2();return}
+        jobs.forEach((jb,k)=>runs.get(jb.forced).push(res[k]));finish2()});
+      return}
     step2()};
+  // all cores: 2-pick EV split across workers (same numbers as one core)
+  const startPar1=()=>{$("#evStatus").textContent=`2-pick EV (${WP.ws.length} cores)…`;
+    poolRun("ev2",list.map(p=>p.id),{orders,m,rank:sortedBase.slice(0,60).map(p=>p.id)}).then(res=>{if(gen!==GEN)return;if(!res){step1();return}
+      list.forEach((p,k)=>ev.set(p.id,res[k]));EVRES={ver:B.ver,ev,full:new Map(),ebase,posEV,m,fullDone:false};renderBoard();setTimeout(()=>runPlanner(gen,stage2),0)})};
+  if(poolReady()&&B.nextPick)return startPar1();
   step1();
 }
 function finishLook(gen){if(gen!==GEN)return;$("#evStatus").textContent="EV ready";renderBoard()}
@@ -1275,7 +1348,19 @@ function runPlanner(gen,then){
     if(ji>=jobs.length&&round===1){round=2;builds.sort((a,b)=>meanU(b)-meanU(a));jobs=builds.slice(0,PLAN_FINAL).map(b=>[b,half,ROLLOUTS]);ji=0;ri=0}
     $("#planStatus").textContent=ji<jobs.length?`simulating ${Math.round(100*doneJobs/totalJobs)}%…`:"";
     if(ji<jobs.length)setTimeout(step,0);else{PLAN={ver:B.ver,strategies:builds,nCand:builds.length};renderPlanner();done()}};
-  PLAN=null;renderPlanner();step();
+  PLAN=null;renderPlanner();
+  if(poolReady()){$("#planStatus").textContent=`simulating (${WP.ws.length} cores)…`;
+    const j1=[];builds.forEach((b,bi)=>{for(let r=0;r<half;r++)j1.push({ord:r,quota:b.quota,bi})});
+    const seqRest=(jobsLeft)=>{for(const jb of jobsLeft)jb.b.runs.push(rollout(ctx,ords[jb.ord],null,jb.b))};
+    poolRun("roll",j1.map(({ord,quota})=>({ord,quota,forced:null})),{ords}).then(r1=>{if(gen!==GEN)return;
+      if(!r1){builds.forEach(b=>b.runs.length=0);step();return}
+      j1.forEach((jb,k)=>builds[jb.bi].runs.push(r1[k]));builds.sort((a,b)=>meanU(b)-meanU(a));
+      const top=builds.slice(0,PLAN_FINAL),j2=[];top.forEach(b=>{for(let r=half;r<ROLLOUTS;r++)j2.push({ord:r,quota:b.quota,b})});
+      poolRun("roll",j2.map(({ord,quota})=>({ord,quota,forced:null})),{ords}).then(r2=>{if(gen!==GEN)return;
+        if(!r2)seqRest(j2);else j2.forEach((jb,k)=>jb.b.runs.push(r2[k]));
+        $("#planStatus").textContent="";PLAN={ver:B.ver,strategies:builds,nCand:builds.length};renderPlanner();done()})});
+    return}
+  step();
 }
 
 /* ============================== panels ============================== */
@@ -1937,7 +2022,7 @@ makeGutter("g2",x=>{const S=document.querySelector(".sides").getBoundingClientRe
     ST.layoutW.a=Math.round(clamp(x-S.left-6,260,S.width-12-260))},
   ()=>{delete ST.layoutW.a});
 applyLayout();
-init().then(()=>{try{if(SIM&&D&&D.players)reportChanges()}catch(e){console.error(e)}});
+if(IS_WORKER)self.onmessage=workerOnMessage;else init().then(()=>{try{if(SIM&&D&&D.players)reportChanges()}catch(e){console.error(e)}});
 </script>
 </body>
 </html>
