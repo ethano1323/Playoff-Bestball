@@ -602,10 +602,14 @@ function contextProj(p,dp,aOf,cvPos){
     else if(p.pos==="WR"||p.pos==="TE")rel=t.pos==="WR"||t.pos==="TE";
     if(!rel)continue;
     if(t!==qbStart&&(bt.avgSnap==null||bt.avgSnap<KEYSNAP[t.pos]))continue;
-    keys.push({t,weeks:bt.weeks,a:aOf(t)});
+    // influence: the starting QB always matters fully; anyone else by how productive he is next to this player, squared
+    // (Higgins next to Chase ≈ 98%, a 4-pt WR3 next to Chase ≈ 8%, a returning RB1 next to his fill-in = 100%)
+    const sh=t===qbStart?1:clamp((t.proj||0)/Math.max(1,dp.proj||p.fallback||1),0,1),s2=sh*sh;
+    if(s2<0.02)continue;
+    keys.push({t,weeks:bt.weeks,a:aOf(t),s2});
   }
   const w=games.map(([wk,dk,sn,tm])=>{let x=Math.pow(0.5,(lastW-wk)/6);if(tm!==team)x*=0.5;
-    else for(const k of keys)x*=k.weeks.has(wk)?k.a:(1-k.a);
+    else for(const k of keys)x*=k.weeks.has(wk)?1-k.s2*(1-k.a):1-k.s2*k.a;
     return Math.max(x,1e-6)});
   // role change: games far from his context-weighted snap share count less
   let sw=0,ss=0;games.forEach((g,i)=>{if(g[2]!=null){sw+=w[i];ss+=w[i]*g[2]}});
@@ -618,8 +622,8 @@ function contextProj(p,dp,aOf,cvPos){
     let nWith=0,nWo=0;games.forEach(g=>{if(g[3]!==team)return;k.weeks.has(g[0])?nWith++:nWo++});
     if(nWo===0)continue;
     let note="";
-    if(k.a>=0.5&&nWith<=1){const f=FILLIN[p.pos],ff=nWith===0?f:(1+f)/2;m=k.a*ff*m+(1-k.a)*m;note=nWith===0?"only produced without him: fill-in":"1 game with him: partial fill-in"}
-    ctx.push({name:k.t.name,pos:k.t.pos,a:k.a,nWith,nWo,note});
+    if(k.a>=0.5&&nWith<=1&&k.s2>=0.36){const f=FILLIN[p.pos],ff=nWith===0?f:(1+f)/2;m=m*(1-k.s2*k.a*(1-ff));note=nWith===0?"only produced without him: fill-in":"1 game with him: partial fill-in"}
+    ctx.push({name:k.t.name,pos:k.t.pos,a:k.a,s2:k.s2,nWith,nWo,note});
   }
   if(dp.dk_prior!=null&&dp.prior_gp>=4)m=(neff*m+2*dp.dk_prior)/(neff+2);
   const cvP=cvPos[p.pos]||0.6,cvObs=m0>1?sd/m0:cvP;
@@ -1388,7 +1392,7 @@ function fitTxt(p,B){
 function editRow(p,cols){
   const o=ST.playerOv[p.id]||{},d=p.data,h=health(p);
   const backSel=["WC","DIV","CONF","SB","NEVER"].map(b=>`<option value="${b}" ${h.back===b?"selected":""}>${{WC:"Wild Card",DIV:"Divisional",CONF:"Conf Champ",SB:"Super Bowl",NEVER:"Out for season"}[b]}</option>`).join("");
-  const ctx=p.ctx&&p.ctx.length?p.ctx.map(c=>`${esc(c.name)} (${c.pos}) back ${Math.round(c.a*100)}%: ${c.nWith} games with / ${c.nWo} without, so games without him are weighted ${Math.round((1-c.a)*100)}%${c.note?` · <b>${esc(c.note)}</b>`:""}`).join("<br>"):"No key-teammate absences affect him.";
+  const ctx=p.ctx&&p.ctx.length?p.ctx.map(c=>`${esc(c.name)} (${c.pos}) back ${Math.round(c.a*100)}%: ${c.nWith} games with / ${c.nWo} without, influence ${Math.round((c.s2??1)*100)}%, so games without him count ${Math.round(((1-(c.s2??1)*c.a)/(1-(c.s2??1)*(1-c.a)))*100)}% as much${c.note?` · <b>${esc(c.note)}</b>`:""}`).join("<br>"):"No key-teammate absences affect him.";
   const mf=p.ti!=null?[0,1,2,3].map(r=>MF[p.ti*4+r].toFixed(2)).join(" / "):"–";
   return `<tr class="edit"><td colspan="${cols}">
    <div class="bar"><b>${esc(p.name)}</b>
