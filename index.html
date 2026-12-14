@@ -1614,7 +1614,7 @@ function renderSettings(){
    `<h2 style="margin-top:14px">ADP anchor</h2>`+
    row("ADP anchor at your 1st pick","Pulls rankings toward ADP order. Kept small because stacks are the goal; ADP still decides who's available in every simulation.","adpStart",0,100,5)+
    row("ADP anchor at your last pick","","adpEnd",0,100,5)+
-   row("Hide teams below","Teams under this playoff chance never appear on the board.","hideBelow",0,15,0.1)+
+   row("Hide teams below","Teams under this playoff chance never appear on the board, in builds or in matchups (0–30%). Opponents in the simulations can still draft their players, so who's left stays realistic.","hideBelow",0,30,0.1)+
    `<div class="bar" style="margin-top:10px"><label>Drafters <input type="number" min="2" max="12" data-num="teams" value="${S.teams}"></label>
     <label>Rounds <input type="number" min="1" max="20" data-num="rounds" value="${S.rounds}"></label>
     <button data-act="resetSettings">Reset settings</button></div>`+ghSettingsHtml();
