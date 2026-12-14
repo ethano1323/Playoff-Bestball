@@ -362,12 +362,14 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
         prior = prior[(prior.season_type == "REG") & prior.position.isin(pos_ok)].copy()
         prior["dk"] = dk_points(prior)
         prior["ud"] = ud_points(prior)
-        pr = prior.groupby("player_id").agg(prior_gp=("dk", "size"), dk_prior=("dk", "mean"), prior_sd=("dk", "std"),
+        tcol = "team" if "team" in prior else "recent_team"
+        prior = prior.sort_values("week")
+        pr = prior.groupby("player_id").agg(prior_team=(tcol, "last"),prior_gp=("dk", "size"), dk_prior=("dk", "mean"), prior_sd=("dk", "std"),
                                             ud_prior=("ud", "mean"), prior_sd_ud=("ud", "std"),
                                             prior_name=("player_display_name", "last"),
                                             prior_pos=("position", "last"))
     else:
-        pr = pd.DataFrame(columns=["prior_gp", "dk_prior", "prior_sd", "ud_prior", "prior_sd_ud", "prior_name", "prior_pos"])
+        pr = pd.DataFrame(columns=["prior_team", "prior_gp", "dk_prior", "prior_sd", "ud_prior", "prior_sd_ud", "prior_name", "prior_pos"])
 
     # current roster (latest week) decides team + status
     rw = roster[roster.week == roster.week.max()]
@@ -420,11 +422,14 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
         season = None if gp == 0 else float(r.dk_season)
         l4 = None if gp == 0 else float(r.dk_l4)
         prior_v = None if pd.isna(r.dk_prior) else float(r.dk_prior)
-        # projection: 60/40 season/last-4, shrunk toward last season (k = 3 games) when available
+        # last season's team (team of his last game last year); on a new team, last season's role doesn't carry over
+        prior_team = r.prior_team if isinstance(r.prior_team, str) and r.prior_team else None
+        moved = prior_team is not None and prior_team != ros.team
+        # projection: 60/40 season/last-4, shrunk toward last season (k = 3 games) when available and he's on the same team
         def project(season, l4, prior_v):
             if gp:
                 recent = 0.6 * season + 0.4 * l4 if gp >= 4 else season
-                return (gp * recent + 3 * prior_v) / (gp + 3) if prior_v is not None else recent
+                return (gp * recent + 3 * prior_v) / (gp + 3) if (prior_v is not None and not moved) else recent
             return prior_v
         proj = project(season, l4, prior_v)
         nn = lambda v: None if pd.isna(v) else float(v)
@@ -467,7 +472,7 @@ def build_players(stats, prior, roster, inj, cur_week, weeks_to_wc, snaps=None):
             id=pid, name=name, key=norm_name(name), pos=pos, team=ros.team,
             gp=gp, dk_season=None if season is None else round(season, 2),
             dk_l4=None if l4 is None else round(l4, 2),
-            dk_prior=None if prior_v is None else round(prior_v, 2),
+            dk_prior=None if prior_v is None else round(prior_v, 2), prior_team=prior_team,
             proj=round(float(proj), 2), status=status, injury=detail or "",
             prior_gp=0 if pd.isna(r.prior_gp) else int(r.prior_gp),
             prior_sd=None if pd.isna(r.prior_sd) else round(float(r.prior_sd), 2),
