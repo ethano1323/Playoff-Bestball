@@ -81,6 +81,7 @@ tr.edit td,tr.edit:hover td{background:#1f2630;white-space:normal}
 .good{color:#4ade80}.bad{color:#ff6b70}
 .chips{display:flex;gap:4px;flex-wrap:wrap}
 .chip{border:1px solid #3a404a;border-radius:14px;padding:2px 11px;cursor:pointer;background:var(--btn);font-size:14px}
+.covtbl{table-layout:fixed;width:100%}.covtbl th.num,.covtbl td.num{text-align:center}.covtbl th:last-child,.covtbl td:last-child{padding-left:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .siteSw{display:inline-flex;border:1px solid #3a404a;border-radius:8px;overflow:hidden;margin-left:6px}
 .siteSw button{border:0;border-radius:0;padding:4px 12px;background:var(--btn)}
 .siteSw button.on{background:var(--ink);color:#121417;font-weight:700}
@@ -1558,7 +1559,7 @@ function renderSide(B){
     <span class="muted" style="margin-left:auto">${p.mu.toFixed(1)}</span><button class="sm" data-act="unpick" data-id="${esc(p.id)}" title="Remove">×</button></div>`).join("")||`<span class="muted">No picks yet.</span>`;
   const byConf={AFC:{},NFC:{}};B.mine.forEach(p=>{if(p.ti==null)return;const c=D.teams[p.ti].conf;byConf[c][p.tdk]=(byConf[c][p.tdk]||0)+1});
   {const PA=B.PA,S=ST.settings,col=(v,t)=>`<span style="color:${v>=t?"#4ade80":"#ffb86b"}">${pct(v)}</span>`;
-   $("#posCap").innerHTML=`<table class="compact"><thead><tr><th>Pos</th><th class="num">Have</th><th class="num" title="Expected points from your best ${UD?"QB / RB / 2 W/T":"QB / RB / 2 WR / TE"} over all 4 rounds vs a typical roster drafted by ADP (covered at ${S.covTour}%)">Tourney</th><th class="num" title="Same, Wild Card round only: likely 1 seeds have a bye and add ~0 (covered at ${S.covWC}%)">Wild Card</th><th>Status</th></tr></thead><tbody>`+
+   $("#posCap").innerHTML=`<table class="compact covtbl"><colgroup><col style="width:16%"><col style="width:14%"><col style="width:18%"><col style="width:18%"><col style="width:34%"></colgroup><thead><tr><th>Pos</th><th class="num">Have</th><th class="num" title="Expected points from your best ${UD?"QB / RB / 2 W/T":"QB / RB / 2 WR / TE"} over all 4 rounds vs a typical roster drafted by ADP (covered at ${S.covTour}%)">Tourney</th><th class="num" title="Same, Wild Card round only: likely 1 seeds have a bye and add ~0 (covered at ${S.covWC}%)">Wild Card</th><th>Status</th></tr></thead><tbody>`+
     Object.keys(POSI).map(pos=>{const v=PA.cov&&PA.cov[pos];
       const tip=v?`title="Your best ${COV_SLOTS[pos]} vs typical, by round: ${v.mine.map((x,i)=>`R${i+1} ${x.toFixed(1)}/${v.base[i].toFixed(1)}`).join(" · ")}"`:"";
       const st=PA.c[pos]>=S.posMax[pos]?'<span class="bad">full</span>'
