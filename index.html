@@ -147,7 +147,7 @@ p.sm{margin:0 0 6px}
     <span class="muted" id="nextInfo"></span>
     <span class="sp" style="flex:1"></span>
     <span class="muted" id="evStatus"></span>
-    <button id="undo">Undo my last pick</button>
+    <button id="undo" title="Undoes your last Draft or Taken click">Undo</button>
     <button id="saveDraft" title="Save this roster to My Drafts">Save to My Drafts</button>
     <button id="reset">Reset draft</button>
   </div>
@@ -171,11 +171,6 @@ p.sm{margin:0 0 6px}
             <th></th></tr></thead><tbody></tbody></table>
         </div>
       </div>
-      <div class="card">
-        <details open><summary id="goneHdr">Likely taken</summary>
-          <div class="scroll" style="max-height:40vh"><table id="goneTbl"><tbody></tbody></table></div>
-        </details>
-      </div>
       <details class="card" open><summary>Pick log</summary>
         <div id="pickLog"></div>
       </details>
@@ -185,7 +180,7 @@ p.sm{margin:0 0 6px}
     <div class="sideA">
       <details class="card roster" open><summary>My roster <span class="muted" id="rosterCount"></span></summary>
         <div id="rosterList"></div>
-        <h3>Position capital</h3>
+        <h3>Position coverage</h3>
         <div id="posCap"></div>
         <h3>Teams I own</h3>
         <div id="teamCounts"></div>
@@ -214,8 +209,8 @@ p.sm{margin:0 0 6px}
   <details class="card desc" open><summary>Descriptions</summary>
     <div class="desc-grid">
       <div><h3>Rankings</h3><p><b>Draft EV</b> = value of your finished <span class="srounds">12</span>-man roster if you take him now. The rest of your draft is simulated 10× (opponents pick by ADP, same picks for every candidate), following the best build that includes his team. Hover it for the gap to the best pick, the plan used and the finished roster shape. Grey <b>~</b> numbers are estimated from 2-pick EV (calibrated on the simulated ones), so the whole board sorts on one scale. <b>Now+</b> = value added by this pick alone. <b>Seed</b> = his team's likeliest playoff seed (hover for playoff, bye and round odds). <b>↓</b> next to ADP = past his ADP (may already be gone). <b>vs ADP</b> = where the market ranks him (ADP order among available players) minus where the model ranks him: + green = the model likes him more than ADP does, − red = less. <b>BYE</b> = his team's chance of the 1 seed (Wild Card bye, so 0 points in DK Round 1). <b>Green rows</b> = a Best Build's pick right now ("Build #1" etc.). Tags in Fit: <i>Stack</i>, <i>Same conf</i>, <i>no QB</i> (team has no starting QB left for you), <i>backup</i> (backup QB, counts only when the starter is out), <i>covered / full / need</i> (position rules), <i>5th stack / team #7 / 7th TEAM</i> (team limits). Blocked players sink to the bottom.</p></div>
-      <div><h3>Likely taken &amp; Pick log</h3><p>Auto drops (newest first) happen only once the current pick passes ADP + max(14 picks, 50% of ADP). <b>Marked taken</b> players sit at the bottom. Click <b>Still there</b> if one falls to you. The pick log keeps the model's rank and values at the time of each of your picks.</p></div>
-      <div><h3>My roster · Position capital</h3><p>Each pick counts by round (R1–2 = 1, R3–4 = .75, R5–6 = .5, R7–8 = .3, R9+ = .15) against how many of that position can start at once (QB 1, RB 2, WR 3, TE 1). At 85% the position is <b>covered</b>: no more there beyond your minimum (Settings → Roster rules).</p></div>
+      <div><h3>Pick log</h3><p>Your picks with the model's rank and EV at the time. <b>Taken</b> on the board removes a player someone else drafted; <b>Undo</b> reverses your last Draft or Taken click.</p></div>
+      <div><h3>My roster · Position coverage</h3><p>Required starters: QB 1, RB 1, WR 2 (W/T 2 on Underdog), TE 1 on DraftKings; FLEX is your choice. <b>Tourney</b> = expected points from your best player(s) at the position over all 4 playoff rounds vs a typical roster's starters (drafted by ADP); <b>Wild Card</b> = the same for Wild Card weekend only, so likely 1 seeds (bye) add ~0. A position is <b>covered</b> at ≥ 100% tourney and ≥ 75% Wild Card (Settings → Roster rules); covered positions stop at your roster minimum and a covered QB is never recommended again. <b>Need Wild Card</b> = enough value overall but too much of it is on bye teams. Hover a row for round-by-round points.</p></div>
       <div><h3>Best SB Matchups</h3><p>Super Bowl matchups involving your teams: your lineup now, and the lineup if built with players you can still get (60 ADP simulations, adding only pieces that improve that lineup). <b>QB</b> = how often you land that matchup's starting QB (backups never count). If a key piece is taken, the matchup drops.</p></div>
       <div><h3>Round-by-Round Analysis</h3><p>Expected starters and lineup in each round for your roster as it stands. <b>Advance</b> = chance your roster clears that round's gate (top k of n, from Settings); green = 10%+ better than a typical roster drafted by ADP, red = 20%+ worse (typical shown under the table). <b>Reach the final</b> = chance of clearing all three. <b>Final-ready</b> = share of simulations where your Super Bowl lineup clears the bar. A <b>Wild Card risk</b> warning appears when your R1 advance is 20%+ below typical.</p></div>
       <div><h3>Best Build</h3><p>About 20 specific builds (exact teams, up to 4 stacks, at most 6 from one team) across 1-, 2-, 3- and 4-team shapes, from your teams plus the most buildable teams left. A team's target is capped at your players + useful players you can realistically still get: a starting QB, RB ≥7, WR ≥6, TE ≥5 DK pts/g, take-now plus likely there at your next pick. All builds get 4 simulated finishes, and the best 8 get 8, against the same opponent picks. The top 5 by finished-roster EV appear. <b>Build</b> = the teams to stack and how many from each (e.g. SF 5 + DEN 3); everything else is one-offs. <b>Best pick now</b> = that build's pick this turn (also tagged "Build #" on the board).</p></div>
@@ -313,13 +308,13 @@ p.sm{margin:0 0 6px}
       <li><b>Super Bowl round: ceiling + correlation.</b> Each player's game score is drawn from his own boom/bust range (game-to-game spread from his logs, blended with his position's). A QB's score is tied to his WR1–3, TE1 and RB1 at the correlations measured in real games (refit each run). Each Super Bowl matchup has its own bar: a % (Settings → Super Bowl bar, default 75%) of the <i>best possible lineup</i> from those two teams, which is what the strongest finalists holding them would field. Only your lineup points above that bar count. So a near-complete stack of a team pays off, while a thin build missing its QB and RB1 gets crushed by the finalists who have them. The bar starts low and rises with each pick. Each matchup's value is credited to the two teams by how much of your built lineup each one supplies.</li>
       <li><b>Leverage (price vs chances).</b> Each team's share of Super Bowl odds ÷ its share of draft exposure (from your ADP CSV, refreshed with the daily odds). Teams drafted below their chances get boosted in the final round, and teams drafted above them get cut. Being popular alone isn't penalized.</li>
       <li><b>Draft EV (main ranking).</b> For the top candidates, the tool simulates taking him now and then finishing your whole draft: opponents pick by ADP, and you take the best available each time. Every candidate faces the same 10 simulated opponent drafts, and the finished 12-man roster is scored. That's how it knows a backup QB/TE costs you a WR/RB or stack piece later, and that a team whose QB is gone can't anchor your Super Bowl lineup. Hover a Draft EV for the gap to the best pick (± paired noise) and the typical finished roster shape.</li>
-      <li><b>Draft capital by position.</b> Each pick counts by round (R1–2 = 1, R3–4 = .75, R5–6 = .5, R7–8 = .3, R9+ = .15) against how many of that position can start at once (QB 1, RB 2, WR 3, TE 1). Once a position reaches 85%, it's <i>covered</i>: no more there beyond your minimum. Example: RB in round 1 + RB in round 3 = 1.75 of 2, so no 3rd RB.</li>
+      <li><b>Position coverage.</b> Each required starting slot (QB 1, RB 1, WR/W-T 2, TE 1 on DraftKings) must be filled with enough projected playoff value: your best player(s) at the position, round by round, only counting games their team plays, vs a typical roster's starters. Covered when the full tournament reaches 100% and Wild Card weekend 75% of typical; then that position stops at your roster minimum (QB: no more at all).</li>
       <li><b>Stacks first.</b> Never more than 4 stacks (teams with 2+ players) or 6 teams in total (Settings). Simulated drafts keep building any stack you've started. Draft EV for each candidate follows the best build that includes his team, so the board's top pick matches the best plan.</li>
       <li><b>Roster rules.</b> Your usual finished roster (default QB 2, TE 2, RB 2–4, WR 4–6, editable in Settings). Simulated drafts never go past a max, and they fill minimums before the draft ends. On the board, full positions sink to the bottom with a tag.</li>
       <li><b>Build planner: top 5 specific builds.</b> About 20 candidates are generated across 1-team (mega stack + one-offs), 2-team (e.g. JAX 5 + SF 5, or 7 + 3), 3-team (a mega stack + two small opposite-conference stacks, or 4/4/3), and 4-team (3/3/3/3) shapes. All are simulated, and the 5 highest-EV appear. Each has exact teams and target counts from your teams plus the most buildable ones. Each build simulates the rest of your draft, taking its own teams' players unless one is worth under 20% of the best pick, and completes the build if picks run short. It shows finished-roster EV, the gap to the best build, and that build's best pick right now.</li>
       <li><b>Best remaining paths / Best team to build.</b> For each likely Super Bowl matchup: your players on those teams plus what you can still get at your picks (60 ADP simulations, adding only pieces that improve that lineup). Team build value = the team's share of that Super Bowl EV within its conference. A taken QB shows as "gone," and the team drops.</li>
       <li><b>2-pick EV.</b> EV = value added now + the expected value of your best pick at your next turn. Who's still there is simulated 200 times from ADP. ADP is the model of your opponents, not a ranking anchor. The optional ADP anchor in Settings defaults to 0.</li>
-      <li><b>Likely taken.</b> A player auto-drops only once the current pick passes ADP + max(14 picks, 50% of ADP). Between his ADP and that point he stays on the board in amber (falling). <b>Taken</b> removes anyone instantly.</li>
+      <li><b>Other drafters' picks.</b> Click <b>Taken</b> for every pick someone else makes; nothing is removed automatically. Players past their ADP get a ↓ next to it. <b>Undo</b> reverses your last Draft or Taken click.</li>
     </ol>
     <h3>CSV format</h3>
     <p>Columns A–D: <b>Name, Position, ADP, Team</b>. A header row is optional. Team uses DK abbreviations (LAR, JAX, WAS… are all fine). Re-upload whenever ADP moves; your draft state is kept.</p>
@@ -362,7 +357,7 @@ if(UD){delete POSI.TE}                                // Underdog: WR and TE are
 const plab=pos=>UD&&pos==="WR"?"W/T":pos;              // position label in position-level tables
 const dpos=p=>p.dpos||p.pos;                           // the player's real position (for tags)
 const DEFAULT_SETTINGS=Object.assign({w:[15,10,25,50],thr:75,lev:75,matchup:1,look:1,cutMin:14,cutPct:50,adpStart:15,adpEnd:0,hideBelow:0.1,teams:6,rounds:12,
-  posMin:{QB:2,RB:2,WR:4,TE:2},posMax:{QB:2,RB:4,WR:6,TE:2},maxStacks:4,maxTeams:6,maxPerTeam:6,sbw:60,surv:100},JSON.parse(JSON.stringify(SC.defaults)));
+  posMin:{QB:2,RB:2,WR:4,TE:2},posMax:{QB:2,RB:4,WR:6,TE:2},maxStacks:4,maxTeams:6,maxPerTeam:6,sbw:60,surv:100,covTour:100,covWC:75},JSON.parse(JSON.stringify(SC.defaults)));
 const SETTINGS_VER=4, KEY=SC.key;
 const ROUTE_PULL=0.2, AUTO_PULL=0.35;   // build routes / your own started stacks: take the stack player unless worth < 20% / 35% of the best pick     // a route takes its own team's best player unless he's worth < 20% of the best pick overall
 
@@ -380,7 +375,7 @@ function loadState(){
     st.settings.thr=DEFAULT_SETTINGS.thr;st.settings.lev=DEFAULT_SETTINGS.lev}            // bar + leverage changed meaning in v4
   else st.settings=Object.assign({},DEFAULT_SETTINGS,{teams:old.teams||6,rounds:old.rounds||DEFAULT_SETTINGS.rounds});
   st.settings.posMin=Object.assign({},DEFAULT_SETTINGS.posMin,st.settings.posMin||{});st.settings.posMax=Object.assign({},DEFAULT_SETTINGS.posMax,st.settings.posMax||{});
-  if(st.settings.surv==null)st.settings.surv=100;
+  if(st.settings.surv==null)st.settings.surv=100;if(st.settings.covTour==null)st.settings.covTour=100;if(st.settings.covWC==null)st.settings.covWC=75;
   if(!Array.isArray(st.settings.adv)||st.settings.adv.length!==3)st.settings.adv=JSON.parse(JSON.stringify(DEFAULT_SETTINGS.adv));
   st.settingsVer=SETTINGS_VER;if(!Array.isArray(st.log))st.log=[];
   return st;
@@ -886,6 +881,8 @@ function computeField(){
   for(let r=0;r<3;r++)for(let n=0;n<=R;n++)stage[r][n]=sumN[r][R]>0?Math.max(0.02,sumN[r][n]/sumN[r][R]):1;
   const gt=S.adv.map(([k,n])=>gateTable(k,n)),mu=[0,1,2].map(()=>new Float32Array(N)),so=[0,1,2].map(()=>new Float32Array(N)),pbar=[0,0,0];
   FIELD={key,g,gt,mu,so,pbar,K,stage,ok:false};
+  // coverage baseline = each typical roster's starters (its first QB, RB, 2 WR/W-T, TE drafted), not its depth
+  {const cs=rosters.map(pl=>{const n={};return posCov(pl.filter(p=>{n[p.pos]=(n[p.pos]||0)+1;return n[p.pos]<=(COV_SLOTS[p.pos]||0)}))}),cb={};for(const pos in COV_SLOTS)cb[pos]=[0,1,2,3].map(rd=>cs.reduce((a,c)=>a+c[pos][rd],0)/cs.length);FIELD.covBase=cb;COVC=new Map()}
   const wi=new Float64Array(K),P=new Float64Array(K),cp=new Float64Array(K);let reachBar=0;
   for(let s=0;s<N;s++){wi.fill(1);cp.fill(1);
     for(let r=0;r<3;r++){let sw=0,m=0,q=0;const F=FL[r];
@@ -1085,10 +1082,9 @@ function computeBoard(){
   const S=ST.settings,T=S.teams,R=S.rounds,mineSet=new Set(ST.mine);
   const mine=ST.mine.map(id=>POOL.byId[id]).filter(Boolean),nMine=mine.length,done=nMine>=R;
   const curPick=done?T*R:pickNo(ST.slot,nMine+1,T),nextPick=nMine+2<=R?pickNo(ST.slot,nMine+2,T):null;
-  const cutoff=p=>p.adp+Math.max(S.cutMin,S.cutPct/100*p.adp);
+  // no auto-removal: you enter every pick, so only players you draft or mark Taken leave the board (past-ADP players get a ↓)
   const autoGone=new Set(),falling=new Set();
-  for(const p of POOL){if(mineSet.has(p.id)||ST.taken[p.id]||ST.there[p.id])continue;
-    if(curPick>cutoff(p))autoGone.add(p.id);else if(curPick>p.adp+0.5)falling.add(p.id)}
+  for(const p of POOL){if(mineSet.has(p.id)||ST.taken[p.id])continue;if(curPick>p.adp+0.5)falling.add(p.id)}
   const avail=POOL.filter(p=>!mineSet.has(p.id)&&!ST.taken[p.id]&&!autoGone.has(p.id));
   const hideNever=hideNeverOn();
   const vis=avail.filter(p=>teamVisible(p.ti)&&!(hideNever&&health(p).back==="NEVER"));
@@ -1122,22 +1118,45 @@ function computeBoard(){
 /* ============================== roster construction ============================== */
 function posCounts(roster){const c={QB:0,RB:0,WR:0,TE:0};for(const p of roster)c[p.pos]++;return c}
 /* draft capital: each pick counts by the round you spent on it, measured against how many can start at once */
-const START_SLOTS=SC.START;
-const capW=r=>r<=2?1:r<=4?0.75:r<=6?0.5:r<=8?0.3:0.15;
-const COVER=0.85;
-const USEFUL=SC.USEFUL;   // pts/g a player needs to count as a real stack piece when sizing a build          // a position is "covered" once its capital reaches 85% of its starting slots
-function posCapital(roster){const c={QB:0,RB:0,WR:0,TE:0};roster.forEach((p,i)=>c[p.pos]+=capW(i+1));return c}
-/* positions you may take next: under the (capital-adjusted) max, and once remaining picks only just cover unmet minimums, only those */
+const USEFUL=SC.USEFUL;   // pts/g a player needs to count as a real stack piece when sizing a build
+/* ---- position coverage: projected value vs a typical roster (replaces draft capital) ----
+   Required starters: DraftKings QB 1 · RB 1 · WR 2 · TE 1; Underdog QB 1 · RB 1 · W/T 2 (FLEX is your choice, not required).
+   For each playoff round: expected points of your best k players at the position whose team plays that round
+   (projection × health × matchup; a likely 1 seed is worth ~0 on Wild Card weekend). Baseline = the same for the starters
+   (first k drafted at the position) of 48 rosters drafted by ADP, so one elite starter can cover his slot; your depth still helps you.
+   Covered = full tournament (all 4 rounds, equal weight) ≥ covTour% of baseline AND Wild Card round ≥ covWC%. */
+const COV_SLOTS=UD?{QB:1,RB:1,WR:2}:{QB:1,RB:1,WR:2,TE:1},COV_NS=1000;
+let COVC=new Map();
+function posCov(pl){
+  const out={},ns=Math.min(COV_NS,SIM.N),play=SIM.play,w=SIM.w;let ws=0;for(let s=0;s<ns;s++)ws+=w[s];
+  for(const pos in COV_SLOTS){const k=COV_SLOTS[pos],ps=pl.filter(p=>p.pos===pos&&p.ti!=null),r=[0,0,0,0];
+    if(ps.length){const pts=[0,1,2,3].map(rd=>ps.map(p=>ptsR(p,rd))),ti=ps.map(p=>p.ti);
+      for(let s=0;s<ns;s++){const b=s*32,ws_=w[s];if(!ws_)continue;
+        for(let rd=0;rd<4;rd++){const bit=1<<rd,pr=pts[rd];let a=0,c2=0;
+          for(let i=0;i<ps.length;i++){if(!(play[b+ti[i]]&bit))continue;const v=pr[i];if(v>a){c2=a;a=v}else if(v>c2)c2=v}
+          r[rd]+=ws_*(k===1?a:a+c2)}}}
+    out[pos]=r.map(x=>x/(ws||1))}
+  return out}
+/* your coverage vs the field: {pos:{tour, wc, mine:[4], base:[4]}} (cached per roster) */
+function coverage(roster){
+  if(!FIELD||!FIELD.covBase)return null;
+  const key=FIELD.key+"|"+roster.map(p=>p.id).sort().join(",");let c=COVC.get(key);if(c)return c;
+  const m=posCov(roster),B=FIELD.covBase;c={};
+  for(const pos in COV_SLOTS){const tb=B[pos].reduce((a,b)=>a+b,0),tm=m[pos].reduce((a,b)=>a+b,0);
+    c[pos]={tour:tb>0?tm/tb:0,wc:B[pos][0]>0?m[pos][0]/B[pos][0]:0,mine:m[pos],base:B[pos]}}
+  if(COVC.size>20000)COVC=new Map();COVC.set(key,c);return c}
+/* positions you may take next. Covered positions stop at your roster minimum; a covered QB is never added
+   (a 2nd QB is your call). Once remaining picks only just cover unmet minimums, only those. */
 function posAllowed(roster){
-  const S=ST.settings,c=posCounts(roster),cap=posCapital(roster),left=S.rounds-roster.length,need={},covered={},effMax={};let deficit=0;
-  for(const pos in POSI){need[pos]=Math.max(0,S.posMin[pos]-c[pos]);deficit+=need[pos];
-    covered[pos]=cap[pos]>=COVER*START_SLOTS[pos];
-    effMax[pos]=covered[pos]?Math.min(S.posMax[pos],Math.max(S.posMin[pos],c[pos])):S.posMax[pos]}
+  const S=ST.settings,c=posCounts(roster),cov=coverage(roster),left=S.rounds-roster.length,need={},covered={},effMax={};let deficit=0;
+  for(const pos in POSI){const v=cov&&cov[pos];covered[pos]=!!v&&v.tour>=S.covTour/100&&v.wc>=S.covWC/100;
+    need[pos]=pos==="QB"&&covered[pos]?0:Math.max(0,S.posMin[pos]-c[pos]);deficit+=need[pos];
+    effMax[pos]=!covered[pos]?S.posMax[pos]:pos==="QB"?c[pos]:Math.min(S.posMax[pos],Math.max(S.posMin[pos],c[pos]))}
   const ok=new Set();
   for(const pos in POSI){if(c[pos]>=effMax[pos])continue;if(deficit>=left&&!need[pos])continue;ok.add(pos)}
-  if(!ok.size)for(const pos in POSI)if(c[pos]<S.posMax[pos])ok.add(pos);
+  if(!ok.size)for(const pos in POSI)if(c[pos]<S.posMax[pos]&&!(pos==="QB"&&covered.QB))ok.add(pos);
   if(!ok.size)for(const pos in POSI)ok.add(pos);
-  return {ok,need,c,cap,covered,effMax,deficit,left};
+  return {ok,need,c,cov,covered,effMax,deficit,left};
 }
 
 /* team limits: never more than maxStacks teams with 2+ players, never more than maxTeams teams in total */
@@ -1472,7 +1491,7 @@ function fitTxt(p,B){
     return n?`<span class="bad" title="Would be a ${ST.settings.maxStacks+1}th stack (Settings → team limits)">${ST.settings.maxStacks+1}th stack</span>`:`<span class="bad" title="Would be team #${ST.settings.maxTeams+1} on your roster (Settings → team limits)">team #${ST.settings.maxTeams+1}</span>`}
   if(p.blocked){const PA=B.PA,need=Object.entries(PA.need).filter(([,k])=>k>0).map(([q])=>q);
     return PA.c[p.pos]>=ST.settings.posMax[p.pos]?`<span class="bad" title="You already have the max ${p.pos}s (Settings → roster rules)">${p.pos} full</span>`
-      :PA.covered[p.pos]&&PA.c[p.pos]>=PA.effMax[p.pos]?`<span class="bad" title="Draft capital already covers ${p.pos}: ${PA.cap[p.pos].toFixed(2)} of ${START_SLOTS[p.pos]} starting slot(s)">${p.pos} covered</span>`
+      :PA.covered[p.pos]&&PA.c[p.pos]>=PA.effMax[p.pos]?`<span class="bad" title="Your ${plab(p.pos)}s already cover the position: full tournament ${pct(PA.cov[p.pos].tour)}, Wild Card ${pct(PA.cov[p.pos].wc)} of a typical roster">${plab(p.pos)} covered</span>`
       :`<span class="bad" title="Your remaining picks are needed for your minimums">need ${need.join(", ")}</span>`}
   const n=B.mine.filter(x=>x.ti===p.ti).length;
   const bk=p.backup?` <span class="muted" title="Backup QB: counts only when ${esc(p.starterName||"the starter")} is out">· backup</span>`:"";
@@ -1503,9 +1522,9 @@ function editRow(p,cols){
 }
 let REC=new Map();   // player id -> Best Build ranks whose pick-now he is
 function renderBoard(){
-  const tb=$("#board tbody"),gt=$("#goneTbl tbody");
+  const tb=$("#board tbody");
   $("#noAdp").style.display=POOL.length?"none":"block";
-  if(!POOL.length){tb.innerHTML="";gt.innerHTML="";BOARD=null;renderSide(null);return null}
+  if(!POOL.length){tb.innerHTML="";BOARD=null;renderSide(null);return null}
   const B=renderBoard._rowsOnly&&BOARD&&BOARD.ver===VER?BOARD:(BOARD=computeBoard()),S=ST.settings;
   $("#saveDraft").classList.toggle("pri",B.done);
   $("#pickInfo").textContent=B.done?"Draft complete":`Round ${B.nMine+1} · overall pick ${B.curPick} (your #${B.nMine+1})`;
@@ -1526,11 +1545,7 @@ function renderBoard(){
   tb.innerHTML=rows.join("")||`<tr><td colspan="10" class="muted">No players match.</td></tr>`;
   const hidden=POOL.filter(p=>!teamVisible(p.ti)).length;
   $("#poolInfo").textContent=`${B.vis.length} available · ${B.falling.size} falling · ${hidden} hidden (team ≈0% playoffs)`;
-  $("#goneHdr").textContent=`Likely taken (${B.goneAuto.length} auto · ${B.goneManual.length} marked)`;
-  const gRow=(p,lab)=>`<tr class="gone"><td>${ptag(p)}</td><td class="num">ADP ${p.adp.toFixed(1)}</td><td>${lab}</td>
-    <td><button class="sm" data-act="there" data-id="${esc(p.id)}">Still there</button> <button class="sm pri" data-act="draft" data-id="${esc(p.id)}" ${B.done?"disabled":""}>Draft</button></td></tr>`+(editId===p.id?editRow(p,4):"");
-  gt.innerHTML=(B.goneAuto.map(p=>gRow(p,`auto (ADP ${p.adp.toFixed(0)} → cut at ${(p.adp+Math.max(S.cutMin,S.cutPct/100*p.adp)).toFixed(0)})`)).join("")||`<tr><td class="muted" colspan="4">No auto drops yet.</td></tr>`)
-    +(B.goneManual.length?`<tr><td colspan="4" class="subhead">Marked taken (definite)</td></tr>`+B.goneManual.map(p=>gRow(p,"marked taken")).join(""):"");
+
   if(!renderBoard._rowsOnly)renderSide(B);
   return B;
 }
@@ -1542,12 +1557,15 @@ function renderSide(B){
   $("#rosterList").innerHTML=B.mine.map((p,i)=>`<div class="row"><span class="pk">#${pickNo(ST.slot,i+1,S.teams)}</span>${ptag(p)}
     <span class="muted" style="margin-left:auto">${p.mu.toFixed(1)}</span><button class="sm" data-act="unpick" data-id="${esc(p.id)}" title="Remove">×</button></div>`).join("")||`<span class="muted">No picks yet.</span>`;
   const byConf={AFC:{},NFC:{}};B.mine.forEach(p=>{if(p.ti==null)return;const c=D.teams[p.ti].conf;byConf[c][p.tdk]=(byConf[c][p.tdk]||0)+1});
-  {const PA=B.PA;$("#posCap").innerHTML=`<table class="compact"><thead><tr><th>Pos</th><th class="num">Have</th><th title="Picks weighted by round: R1–2 = 1, R3–4 = .75, R5–6 = .5, R7–8 = .3, R9+ = .15, vs how many start at once">Capital / starters</th><th>Status</th></tr></thead><tbody>`+
-    Object.keys(POSI).map(pos=>{const c=PA.cap[pos],sl=START_SLOTS[pos],w=Math.min(1,c/sl);
-      const st=PA.c[pos]>=ST.settings.posMax[pos]?'<span class="bad">full</span>'
-        :PA.covered[pos]?`<span class="good">covered</span>${PA.need[pos]?` · ${PA.need[pos]} more for your min`:""}`
+  {const PA=B.PA,S=ST.settings,col=(v,t)=>`<span style="color:${v>=t?"#4ade80":"#ffb86b"}">${pct(v)}</span>`;
+   $("#posCap").innerHTML=`<table class="compact"><thead><tr><th>Pos</th><th class="num">Have</th><th class="num" title="Expected points from your best ${UD?"QB / RB / 2 W/T":"QB / RB / 2 WR / TE"} over all 4 rounds vs a typical roster drafted by ADP (covered at ${S.covTour}%)">Tourney</th><th class="num" title="Same, Wild Card round only: likely 1 seeds have a bye and add ~0 (covered at ${S.covWC}%)">Wild Card</th><th>Status</th></tr></thead><tbody>`+
+    Object.keys(POSI).map(pos=>{const v=PA.cov&&PA.cov[pos];
+      const tip=v?`title="Your best ${COV_SLOTS[pos]} vs typical, by round: ${v.mine.map((x,i)=>`R${i+1} ${x.toFixed(1)}/${v.base[i].toFixed(1)}`).join(" · ")}"`:"";
+      const st=PA.c[pos]>=S.posMax[pos]?'<span class="bad">full</span>'
+        :PA.covered[pos]?`<span class="good">covered</span>${PA.need[pos]?` · ${PA.need[pos]} more for min`:""}`
+        :v&&v.tour>=S.covTour/100?'<span class="coll">need Wild Card</span>'
         :PA.need[pos]?`<span class="coll">need ${PA.need[pos]}</span>`:"open";
-      return `<tr><td><span class="pos ${pos}">${plab(pos)}</span></td><td class="num">${PA.c[pos]}</td><td><span class="bar-in" style="width:${Math.round(60*w)}px;background:${w>=COVER?"#2f9e5b":"var(--acc)"}"></span> ${c.toFixed(2)} / ${sl}</td><td>${st}</td></tr>`}).join("")+`</tbody></table>`}
+      return `<tr ${tip}><td><span class="pos ${pos}">${plab(pos)}</span></td><td class="num">${PA.c[pos]}</td><td class="num">${v?col(v.tour,S.covTour/100):"–"}</td><td class="num">${v?col(v.wc,S.covWC/100):"–"}</td><td>${st}</td></tr>`}).join("")+`</tbody></table>`}
   $("#teamCounts").innerHTML=["AFC","NFC"].map(c=>{const e=Object.entries(byConf[c]).sort((a,b)=>b[1]-a[1]),n=e.reduce((a,b)=>a+b[1],0);
     return `<div><b>${c}</b> (${n}): ${e.map(([t,k])=>`<span class="pill">${esc(t)} ×${k}</span>`).join(" ")||'<span class="muted">none</span>'}</div>`}).join("");
   renderPlanner();
@@ -1699,9 +1717,9 @@ function renderSettings(){
    `<div class="bar" style="margin-top:8px"><label>Max stacks (teams with 2+) <input type="number" min="1" max="6" data-teamrule="maxStacks" value="${S.maxStacks}"></label>
      <label>Max teams on roster <input type="number" min="1" max="12" data-teamrule="maxTeams" value="${S.maxTeams}"></label>
      <label>Max from one team <input type="number" min="2" max="12" data-teamrule="maxPerTeam" value="${S.maxPerTeam}"></label></div>`+
-   `<h2 style="margin-top:14px">Likely taken</h2>`+
-   row("Minimum picks past ADP","A player auto-drops only after the current pick passes his ADP by at least this many picks…","cutMin",0,40,1,null,"")+
-   row("…or this % of his ADP (whichever is larger)","ADP 20 with 14 picks / 50% → drops after pick 34.","cutPct",0,100,5)+
+   row("Position covered: full tournament",`A position is covered when your best ${UD?"QB / RB / 2 W/T":"QB / RB / 2 WR / TE"} reach this % of a typical roster's expected points over all 4 rounds (and the Wild Card bar below). Covered positions stop at your roster minimum; a covered QB is never recommended again.`,"covTour",50,150,5)+
+   row("…and Wild Card round","Same, Wild Card weekend only, so players on likely 1 seeds (bye) don't count.","covWC",0,150,5)+
+
    `<h2 style="margin-top:14px">ADP anchor</h2>`+
    row("ADP anchor at your 1st pick","Pulls rankings toward ADP order. Kept small because stacks are the goal; ADP still decides who's available in every simulation.","adpStart",0,100,5)+
    row("ADP anchor at your last pick","","adpEnd",0,100,5)+
@@ -1728,9 +1746,9 @@ document.addEventListener("click",e=>{
   if(act==="edit"){editId=editId===id?null:id;renderBoard();return}
   if(act==="close"){editId=null;renderBoard();return}
   if(act==="draft"){if(!ST.mine.includes(id)){const p=BOARD&&BOARD.vis.find(x=>x.id===id);
-      ST.log.push({id,pick:BOARD?BOARD.curPick:null,ev:p?p.ev:null,val:p?p.val:null,rank:p?BOARD.vis.indexOf(p)+1:null});ST.mine.push(id)}
+      ST.log.push({id,pick:BOARD?BOARD.curPick:null,ev:p?p.ev:null,val:p?p.val:null,rank:p?BOARD.vis.indexOf(p)+1:null});ST.mine.push(id);(ST.hist=ST.hist||[]).push({t:"mine",id})}
     delete ST.taken[id];editId=null}
-  else if(act==="taken"){ST.taken[id]=true;delete ST.there[id]}
+  else if(act==="taken"){if(!ST.taken[id])(ST.hist=ST.hist||[]).push({t:"taken",id});ST.taken[id]=true;delete ST.there[id]}
   else if(act==="there"){delete ST.taken[id];ST.there[id]=true}
   else if(act==="unpick"){ST.mine=ST.mine.filter(x=>x!==id);ST.log=ST.log.filter(l=>l.id!==id)}
   else if(act==="resetp"){delete ST.playerOv[id]}
@@ -1772,8 +1790,12 @@ document.addEventListener("input",e=>{
 });
 $("#slot").addEventListener("change",e=>{ST.slot=+e.target.value;changed()});
 $("#hideNever").addEventListener("change",changed);
-$("#undo").addEventListener("click",()=>{const id=ST.mine.pop();ST.log=ST.log.filter(l=>l.id!==id);changed()});
-$("#reset").addEventListener("click",()=>{if(!confirm("Clear your picks and all taken/still-there marks?"))return;ST.mine=[];ST.taken={};ST.there={};ST.log=[];changed()});
+// Undo = your last Draft or Taken click (falls back to your last pick for drafts started before this version)
+$("#undo").addEventListener("click",()=>{const h=(ST.hist||[]).pop();
+  if(h&&h.t==="taken"&&ST.taken[h.id]){delete ST.taken[h.id];changed();return}
+  const id=h&&h.t==="mine"&&ST.mine.includes(h.id)?h.id:ST.mine[ST.mine.length-1];if(!id){changed();return}
+  ST.mine=ST.mine.filter(x=>x!==id);ST.log=ST.log.filter(l=>l.id!==id);changed()});
+$("#reset").addEventListener("click",()=>{if(!confirm("Clear your picks and all taken/still-there marks?"))return;ST.mine=[];ST.taken={};ST.there={};ST.log=[];ST.hist=[];changed()});
 $("#adpFile").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;ST.adpCsv=await f.text();ST.adpDate=new Date().toISOString();buildPool(ST.adpCsv);computeLeverage();renderTeams();changed()});
 $("#exampleAdp").addEventListener("click",async()=>{
   if(ST.adpCsv&&!confirm("Replace your loaded ADP with the made-up example list?"))return;
@@ -1804,7 +1826,7 @@ function saveDraft(){
   ST.drafts.push({id:Date.now().toString(36),date:new Date().toISOString(),slot:ST.slot,teams:ST.settings.teams,rounds:ST.settings.rounds,
     complete:mine.length>=ST.settings.rounds,picks,ev:ev.U,ready:ev.ready,r1:ev.rounds[0].f,label:sm.label,shape:sm.shape,adpDate:ST.adpDate});
   save();
-  if(confirm("Saved to My Drafts. Clear the board for a new draft?")){ST.mine=[];ST.taken={};ST.there={};ST.log=[];changed()}
+  if(confirm("Saved to My Drafts. Clear the board for a new draft?")){ST.mine=[];ST.taken={};ST.there={};ST.log=[];ST.hist=[];changed()}
   renderDrafts();
 }
 function draftNow(d){   // re-score a saved roster with today's data (players matched by id, then by name)
