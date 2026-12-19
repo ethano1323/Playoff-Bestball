@@ -230,7 +230,7 @@ p.sm{margin:0 0 6px}
       <th>Team</th><th>Rec</th><th class="num" title="Points better than an average team, neutral field">Rating</th>
       <th class="num">Playoffs</th><th>Seed 1→7</th><th class="num">Likeliest seed</th>
       <th class="num">Plays WC</th><th class="num">Plays Div</th><th class="num">Plays Conf</th><th class="num">Plays SB</th><th class="num">Wins SB</th>
-      <th class="num">Field exp.</th><th>Override: Playoffs %</th><th>Plays SB %</th></tr></thead><tbody></tbody></table></div>
+      <th class="num">Field exp.</th><th>Override: Playoffs %</th><th>Plays Conf %</th><th>Plays SB %</th></tr></thead><tbody></tbody></table></div>
     <div id="ovWarn"></div>
   </div>
   <div class="card">
@@ -786,6 +786,8 @@ function reweight(){
     add(o.conf,s=>SIM.play[s*32+i]&4,"plays Conf");
     add(o.sb,s=>SIM.play[s*32+i]&8,"plays SB");
     add(o.win,s=>SIM.champ[s]===i,"wins SB");
+    const seq=[["playoffs","Playoffs"],["div","Plays Div"],["conf","Plays Conf"],["sb","Plays SB"],["win","Wins SB"]].filter(([k])=>o[k]!=null&&o[k]!=="");
+    for(let a=0;a<seq.length;a++)for(let b=a+1;b<seq.length;b++)if(+o[seq[b][0]]>+o[seq[a][0]])warn.push(`${t}: ${seq[b][1]} ${o[seq[b][0]]}% can't be higher than ${seq[a][1]} ${o[seq[a][0]]}%`);
   }
   for(let it=0;it<60&&cons.length;it++)for(const c of cons){
     let p=0;for(let s=0;s<N;s++)if(c.ind[s])p+=w[s];
@@ -1664,6 +1666,7 @@ function renderTeams(){
      <td class="num">${pct(s.p,1)}</td><td><span class="minibar">${bars}</span></td><td class="num">${s.p>0?"#"+(best+1)+" ("+pct(s.seed[best]/s.p)+")":"–"}</td>
      ${s.round.map(x=>`<td class="num">${pct(x,1)}</td>`).join("")}<td class="num">${pct(s.win,1)}</td><td class="num">${EXPO&&POOL.length?EXPO[i].toFixed(2):"–"}</td>
      <td><input type="number" data-tov="playoffs" data-t="${t.team}" value="${o.playoffs??""}" placeholder="auto" class="ovin"></td>
+     <td><input type="number" data-tov="conf" data-t="${t.team}" value="${o.conf??""}" placeholder="auto" class="ovin"></td>
      <td><input type="number" data-tov="sb" data-t="${t.team}" value="${o.sb??""}" placeholder="auto" class="ovin"></td></tr>`}).join("");
   $("#ovWarn").innerHTML=SIM.warn.length?`<div class="warn">${SIM.warn.map(esc).join("<br>")}</div>`:"";
 }
