@@ -364,6 +364,9 @@ const ROUTE_PULL=0.2, AUTO_PULL=0.35;   // build routes / your own started stack
 
 /* ============================== state ============================== */
 let D=null, ST=loadState(), POOL=[], SIM=null, MF=null, LEV=null, EXPO=null, EBAR=1, TEAMLAT=null, RATIO=null, LEVVER=0, LMAX=new Float32Array(1024);
+/* board position filter: DraftKings All·QB·RB·WR·TE·Flex · Underdog All·QB·RB·W/T·Flex (Flex = any RB, WR or TE) */
+const POS_CHIPS=UD?["ALL","QB","RB","W/T","FLEX"]:["ALL","QB","RB","WR","TE","FLEX"];
+const posMatch=(p,f)=>f==="ALL"||(f==="FLEX"?p.pos!=="QB":f==="W/T"?p.pos==="WR":dpos(p)===f);
 let posFilter="ALL", editId=null, VER=0, GEN=0, BOARD=null, EVRES=null, PLAN=null;
 
 function loadState(){
@@ -1535,7 +1538,7 @@ function renderBoard(){
   const q=$("#search").value.trim().toLowerCase(),rows=[];
   const adpRank=new Map([...B.vis].sort((a,b)=>a.adp-b.adp).map((p,i)=>[p.id,i+1]));
   B.vis.forEach((p,i)=>{
-    if(posFilter!=="ALL"&&dpos(p)!==posFilter&&!(posFilter==="W/T"&&p.pos==="WR"))return;if(q&&!p.name.toLowerCase().includes(q))return;
+    if(!posMatch(p,posFilter))return;if(q&&!p.name.toLowerCase().includes(q))return;
     const fall=B.falling.has(p.id),rec=REC.get(p.id);
     rows.push(`<tr class="${rec?"rec":""}" ${rec?`title="Best pick for Best Build #${rec.join(", #")}"`:""}><td class="num">${i+1}</td><td>${ptag(p)}${rec?` <span class="recb">Build #${rec[0]}</span>`:""}</td>
       <td class="num">${fall?'<span class="muted" title="Past his ADP: may already be gone">↓</span> ':""}${p.noAdp?'<span class="muted" title="No ADP: nobody drafts him">–</span>':p.adp.toFixed(1)}</td><td class="num">${(()=>{const d=adpRank.get(p.id)-(i+1);return Math.abs(d)<3?`<span class="muted">${d>0?"+":""}${d}</span>`:`<span class="${d>0?"good":"bad"}">${d>0?"+":""}${d}</span>`})()}</td><td class="num">${p.mu.toFixed(1)}</td><td>${hbadge(p)}</td>
@@ -1738,7 +1741,8 @@ function changed(){VER++;GEN++;EVRES=null;PLAN=null;REC=new Map();save();const B
   if(B){const gen=GEN;$("#evStatus").textContent=ST.settings.look?"Computing EV…":"";setTimeout(()=>{if(gen===GEN)runLookahead(B,gen)},20)}}
 function buildControls(){
   $("#slot").innerHTML=Array.from({length:ST.settings.teams},(_,i)=>`<option ${ST.slot===i+1?"selected":""}>${i+1}</option>`).join("");
-  $("#posChips").innerHTML=(UD?["ALL","QB","RB","W/T","WR","TE"]:["ALL","QB","RB","WR","TE"]).map(p=>`<span class="chip ${p===posFilter?"on":""}" data-pos="${p}">${p==="ALL"?"All":p}</span>`).join("");
+  if(!POS_CHIPS.includes(posFilter))posFilter="ALL";
+  $("#posChips").innerHTML=POS_CHIPS.map(p=>`<span class="chip ${p===posFilter?"on":""}" data-pos="${p}" title="${p==="FLEX"?"Any RB, WR or TE":""}">${p==="ALL"?"All":p==="FLEX"?"Flex":p}</span>`).join("");
 }
 document.addEventListener("click",e=>{
   const nav=e.target.closest("nav button");
