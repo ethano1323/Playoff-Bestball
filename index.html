@@ -62,6 +62,7 @@ tr.rec td,tr.rec:hover td{background:#12291b}
 .kpi b{display:block;font-size:20px}
 .kpi span{color:var(--mute);font-size:12.5px}
 .dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));gap:12px;align-items:start}
+.outb{display:inline-block;font-size:11px;font-weight:700;color:#c4b5fd;border:1px solid #5b4b9a;border-radius:4px;padding:0 4px;margin-left:4px}
 .recb{display:inline-block;font-size:11px;font-weight:700;color:#4ade80;border:1px solid #2f6b45;border-radius:4px;padding:0 4px;margin-left:4px}
 tr.gone td,tr.gone:hover td{background:var(--gone);color:#6f7682;border-bottom-color:#1c1f24}
 tr.gone .ptag .nm{color:#9aa1ab}
@@ -1099,7 +1100,7 @@ function computeBoard(){
   const evOk=EVRES&&EVRES.ver===VER;
   for(const p of vis){p.val=V.get(p.id)||0;p.ev=evOk&&EVRES.ev.has(p.id)?EVRES.ev.get(p.id):null;
     p.full=evOk&&EVRES.full?EVRES.full.get(p.id)||null:null;p.estDEV=null;
-    p.teamBlock=!teamOK(TC,p.ti);p.blocked=!PA.ok.has(p.pos)||p.teamBlock;
+    p.teamBlock=!teamOK(TC,p.ti);p.isOut=!PA.ok.has(p.pos)&&PA.can(p);p.fillsOut=!!(PA.outs.outs[p.pos]&&PA.outs.outs[p.pos].has(p.ti));p.blocked=!PA.can(p)||p.teamBlock;
     p.score=p.full?1e6+p.full.U:p.ev!=null?p.ev:p.val+(evOk?EVRES.ebase:0);
     p.goneNext=nextPick==null?null:Phi((nextPick-p.adp)/adpSd(p.adp))}
   // one scale for everyone: estimate Draft EV for players without one from their 2-pick EV
@@ -1151,8 +1152,23 @@ function coverage(roster){
   for(const pos in COV_SLOTS){const tb=B[pos].reduce((a,b)=>a+b,0),tm=m[pos].reduce((a,b)=>a+b,0);
     c[pos]={tour:tb>0?tm/tb:0,wc:B[pos][0]>0?m[pos][0]/B[pos][0]:0,mine:m[pos],base:B[pos]}}
   if(COVC.size>20000)COVC=new Map();COVC.set(key,c);return c}
+/* Super Bowl "outs": every AFC x NFC pairing of teams you've stacked (2+ players each) is a final you could field.
+   Starters it still lacks (DraftKings RB 1 · WR 2 · TE 1; Underdog RB 1 · W/T 2; QB excluded, a 2nd QB is your call)
+   can be filled by a player from either team, even at a position you've already covered.
+   Returns {outs:{pos: Set(team index)}, list:[{a,b,miss}]}. */
+const OUT_SLOTS=UD?{RB:1,WR:2}:{RB:1,WR:2,TE:1};
+function sbOuts(roster){
+  const tc=teamCounts(roster),st=Object.keys(tc).map(Number).filter(t=>tc[t]>=2&&D.teams[t]),outs={},list=[];
+  for(const pos in OUT_SLOTS)outs[pos]=new Set();
+  for(const a of st)for(const b of st){if(a>=b||D.teams[a].conf===D.teams[b].conf)continue;
+    const c={};for(const p of roster)if(p.ti===a||p.ti===b)c[p.pos]=(c[p.pos]||0)+1;
+    const miss=[];for(const pos in OUT_SLOTS)if((c[pos]||0)<OUT_SLOTS[pos]){outs[pos].add(a);outs[pos].add(b);miss.push(pos)}
+    if(miss.length)list.push({a,b,miss})}
+  return {outs,list};
+}
 /* positions you may take next. Covered positions stop at your roster minimum; a covered QB is never added
-   (a 2nd QB is your call). Once remaining picks only just cover unmet minimums, only those. */
+   (a 2nd QB is your call). Once remaining picks only just cover unmet minimums, only those.
+   Exception: a player who fills an open starter slot in one of your Super Bowl pairings (sbOuts) stays allowed up to the position max. */
 function posAllowed(roster){
   const S=ST.settings,c=posCounts(roster),cov=coverage(roster),left=S.rounds-roster.length,need={},covered={},effMax={};let deficit=0;
   for(const pos in POSI){const v=cov&&cov[pos];covered[pos]=!!v&&v.tour>=S.covTour/100&&v.wc>=S.covWC/100;
@@ -1162,7 +1178,10 @@ function posAllowed(roster){
   for(const pos in POSI){if(c[pos]>=effMax[pos])continue;if(deficit>=left&&!need[pos])continue;ok.add(pos)}
   if(!ok.size)for(const pos in POSI)if(c[pos]<S.posMax[pos]&&!(pos==="QB"&&covered.QB))ok.add(pos);
   if(!ok.size)for(const pos in POSI)ok.add(pos);
-  return {ok,need,c,cov,covered,effMax,deficit,left};
+  const so=sbOuts(roster),outPos=new Set();
+  for(const pos in so.outs)if(!ok.has(pos)&&so.outs[pos].size&&c[pos]<S.posMax[pos]&&!(deficit>=left&&!need[pos]))outPos.add(pos);
+  const can=p=>ok.has(p.pos)||(outPos.has(p.pos)&&so.outs[p.pos].has(p.ti));
+  return {ok,need,c,cov,covered,effMax,deficit,left,can,outs:so,outPos};
 }
 
 /* team limits: never more than maxStacks teams with 2+ players, never more than maxTeams teams in total */
@@ -1188,8 +1207,8 @@ function rollout(ctx,order,forced,route){
     let pick=null;
     if(k===0&&forced)pick=forced;
     else{
-      const okPos=posAllowed(roster).ok,tc={};for(const p of roster)tc[p.ti]=(tc[p.ti]||0)+1;
-      let open=B.avail.filter(p=>!taken.has(p.id)&&!inR.has(p.id)&&okPos.has(p.pos)&&teamVisible(p.ti)&&!(hideNever&&health(p).back==="NEVER"));
+      const pa=posAllowed(roster),tc={};for(const p of roster)tc[p.ti]=(tc[p.ti]||0)+1;
+      let open=B.avail.filter(p=>!taken.has(p.id)&&!inR.has(p.id)&&pa.can(p)&&teamVisible(p.ti)&&!(hideNever&&health(p).back==="NEVER"));
       const open2=open.filter(p=>teamOK(tc,p.ti));if(open2.length)open=open2;
       let rt=route,pull=ROUTE_PULL;
       if(!rt){const st=Object.entries(tc).filter(([,n])=>n>=2).sort((a,b)=>b[1]-a[1]).slice(0,4);     // stacks you've started (2+)
@@ -1242,6 +1261,7 @@ function runLookahead(B,gen){
     const likely=Object.entries(nextName).sort((a,b)=>b[1]-a[1])[0];
     posEV[pos]={now:arr.length?arr[0].val:0,best:arr[0]||null,next:expNext(arr,p=>p.val,null),likely:likely?[likely[0],likely[1]/orders.length]:null}}
   const cset=new Set(sortedBase.slice(0,LOOK_K).map(p=>p.id));for(const pos in POSI)sortedBase.filter(p=>p.pos===pos).slice(0,2).forEach(p=>cset.add(p.id));
+  for(const pos in POSI)sortedBase.filter(p=>p.isOut&&p.pos===pos).slice(0,3).forEach(p=>cset.add(p.id));   // best players who fill a Super Bowl out
   const list=[...cset].map(id=>POOL.byId[id]),ev=new Map();let i=0;
   const th2=thresholds(B.nMine+1);
   const step1=()=>{if(gen!==GEN)return;const t0=performance.now();
@@ -1251,10 +1271,10 @@ function runLookahead(B,gen){
     if(i<list.length)setTimeout(step1,0);else{EVRES={ver:B.ver,ev,full:new Map(),ebase,posEV,m,fullDone:false};renderBoard();setTimeout(()=>runPlanner(gen,stage2),0)}};
   /* ---- stage 2: Draft EV = value of the FINISHED roster if you take him now (paired simulations) ---- */
   const stage2=()=>{if(gen!==GEN)return;
-    const okPos=posAllowed(B.mine).ok,tc0=teamCounts(B.mine);
-    const byEv=list.filter(p=>okPos.has(p.pos)&&teamOK(tc0,p.ti)).sort((a,b)=>ev.get(b.id)-ev.get(a.id));
+    const pa0=posAllowed(B.mine),tc0=teamCounts(B.mine);
+    const byEv=list.filter(p=>pa0.can(p)&&teamOK(tc0,p.ti)).sort((a,b)=>ev.get(b.id)-ev.get(a.id));
     const fset=new Set(byEv.slice(0,FD_K).map(p=>p.id));
-    for(const pos in POSI){const q=byEv.find(p=>p.pos===pos);if(q)fset.add(q.id)}
+    for(const pos in POSI){const q=byEv.find(p=>p.pos===pos);if(q)fset.add(q.id);const qo=byEv.find(p=>p.isOut&&p.pos===pos);if(qo)fset.add(qo.id)}
     // builds ranked by finished-roster EV; each build's best pick now is a candidate too
     const blds=(PLAN&&PLAN.ver===B.ver?PLAN.strategies:[]).map(b=>({...b,U:b.runs.reduce((a,r)=>a+r.U,0)/Math.max(1,b.runs.length)})).sort((a,b)=>b.U-a.U);
     for(const bd of blds.slice(0,4)){const fc={};bd.runs.forEach(r=>{if(r.first)fc[r.first]=(fc[r.first]||0)+1});const f=Object.entries(fc).sort((a,b)=>b[1]-a[1])[0];
@@ -1491,9 +1511,11 @@ function teamPath(p){
   const t=SIM.team[p.ti];let best=0;t.seed.forEach((v,i)=>{if(v>t.seed[best])best=i});
   return `<span title="Playoffs ${pct(t.p,1)} · likeliest seed #${best+1} (${pct(t.p?t.seed[best]/t.p:0)}) · 1 seed (bye) ${pct(t.seed[0])} · plays Div ${pct(t.round[1])} · Conf ${pct(t.round[2])} · SB ${pct(t.round[3])} · field exposure ${EXPO?EXPO[p.ti].toFixed(2):"–"}/roster">#${best+1}</span>`;
 }
+function outTip(p,B){const L=B.PA.outs.list.filter(o=>(o.a===p.ti||o.b===p.ti)&&o.miss.includes(p.pos)).map(o=>`${D.teams[o.a].team} vs ${D.teams[o.b].team}`);
+  return `${L.join(" and ")} still has no ${plab(p.pos)} starter. He fills that Super Bowl out`+(B.PA.ok.has(p.pos)?".":` (shown even though your ${plab(p.pos)}s are covered).`)}
 function fitTxt(p,B){
   if(p.overCap)return `<span class="bad" title="You already have ${ST.settings.maxPerTeam} from ${esc(p.tdk)}; only ${SC.nStart} start in the Super Bowl. Shown at the top only if worth 1.5× the best alternative">#${ST.settings.maxPerTeam+1} ${esc(p.tdk)}</span>`;
-  if(p.teamBlock&&B.PA.ok.has(p.pos)){const n=B.mine.filter(x=>x.ti===p.ti).length;
+  if(p.teamBlock&&B.PA.can(p)){const n=B.mine.filter(x=>x.ti===p.ti).length;
     return n?`<span class="bad" title="Would be a ${ST.settings.maxStacks+1}th stack (Settings → team limits)">${ST.settings.maxStacks+1}th stack</span>`:`<span class="bad" title="Would be team #${ST.settings.maxTeams+1} on your roster (Settings → team limits)">team #${ST.settings.maxTeams+1}</span>`}
   if(p.blocked){const PA=B.PA,need=Object.entries(PA.need).filter(([,k])=>k>0).map(([q])=>q);
     return PA.c[p.pos]>=ST.settings.posMax[p.pos]?`<span class="bad" title="You already have the max ${p.pos}s (Settings → roster rules)">${p.pos} full</span>`
@@ -1540,7 +1562,7 @@ function renderBoard(){
   B.vis.forEach((p,i)=>{
     if(!posMatch(p,posFilter))return;if(q&&!p.name.toLowerCase().includes(q))return;
     const fall=B.falling.has(p.id),rec=REC.get(p.id);
-    rows.push(`<tr class="${rec?"rec":""}" ${rec?`title="Best pick for Best Build #${rec.join(", #")}"`:""}><td class="num">${i+1}</td><td>${ptag(p)}${rec?` <span class="recb">Build #${rec[0]}</span>`:""}</td>
+    rows.push(`<tr class="${rec?"rec":""}" ${rec?`title="Best pick for Best Build #${rec.join(", #")}"`:""}><td class="num">${i+1}</td><td>${ptag(p)}${rec?` <span class="recb">Build #${rec[0]}</span>`:""}${p.fillsOut&&!p.blocked?` <span class="outb" title="${esc(outTip(p,B))}">SB out</span>`:""}</td>
       <td class="num">${fall?'<span class="muted" title="Past his ADP: may already be gone">↓</span> ':""}${p.noAdp?'<span class="muted" title="No ADP: nobody drafts him">–</span>':p.adp.toFixed(1)}</td><td class="num">${(()=>{const d=adpRank.get(p.id)-(i+1);return Math.abs(d)<3?`<span class="muted">${d>0?"+":""}${d}</span>`:`<span class="${d>0?"good":"bad"}">${d>0?"+":""}${d}</span>`})()}</td><td class="num">${p.mu.toFixed(1)}</td><td>${hbadge(p)}</td>
       <td>${teamPath(p)}</td>
       <td class="num" ${p.full?`title="${p.full.delta<0?"vs best "+p.full.delta.toFixed(2)+" (±"+p.full.se.toFixed(2)+")":"best Draft EV"} · plan: ${esc(p.full.plan)} · finished roster: ${p.full.shape} · Final-ready ${pct(p.full.ready)} · R1 starters ${p.full.r1.toFixed(1)}"`:""}>${p.full?`<b>${p.full.U.toFixed(2)}</b>`:p.estDEV!=null?`<span class="muted" title="Estimated from his 2-pick EV (not simulated)">~${p.estDEV.toFixed(2)}</span>`:(B.evOk&&EVRES.fullDone)||!ST.settings.look?"–":"…"}${p.full&&p.full.delta<0?`<div class="muted sm">${p.full.delta.toFixed(2)}</div>`:""}</td>
