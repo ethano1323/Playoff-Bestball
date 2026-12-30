@@ -1,6 +1,36 @@
-# NFL Playoff Best Ball Draft Assistant (DraftKings + Underdog), v2.14
+# NFL Playoff Best Ball Draft Assistant (DraftKings + Underdog), v2.14.2
 
 This is a static web app (GitHub Pages) plus a free daily data job (GitHub Actions). While you draft, it ranks every available player by **expected value (EV) to your roster**: his value now plus the expected value of your next pick. Who will still be there is simulated from ADP.
+
+## What's new in v2.14.2: hundreds of saved drafts
+
+**Room:** each saved draft takes about 1.6 KB, so 500 drafts take 0.8 MB, against a browser database limit measured at 10.7 GB (Chrome allows a share of free disk space). Nothing needs to be raised.
+
+**Speed:** My Drafts used to re-score every saved draft against today's data (**EV now**) each time you opened the tab, refreshing the whole model once per draft: 3.5 s with 500 drafts. Now:
+
+| 500 saved drafts | Before | v2.14.2 |
+|---|---|---|
+| Open My Drafts, first time after a data / settings / override change | 3.5 s (page frozen) | **0.05 s**; EV now fills in the background (~2 s, progress shown in the KPI) |
+| Open again | 3.5 s | **0.03 s** (cached) |
+
+The cache resets on its own when the data, Settings, team or player overrides, or your ADP file change.
+
+## What's new in v2.14.1: saved drafts no longer get overwritten
+
+**Problem:** My Drafts stopped at about 7 and new saves replaced old ones. All saved drafts sat inside one browser-storage entry with the whole ADP file, the draft in progress and settings, and it was rewritten on every pick. Two things could wipe drafts:
+1. **Another open tab or window** of the site wrote its older copy of the whole list back on its next pick.
+2. **The browser's ~5 MB storage limit,** which every app on your `github.io` address shares (your other models included). Once full, saves failed **silently**, and a reload showed the last copy that fit.
+
+**Fix:**
+- **Separate records:** each saved draft is its own record in the browser's database (IndexedDB, far larger limit). Saving or deleting one draft never touches the others, so other tabs can't overwrite them.
+- **Existing drafts move over automatically** on first load. They stay in the old place until the move is confirmed.
+- **Each site keeps its own list** (DraftKings / Underdog).
+- **Storage-full warning:** if the browser's storage fills up again, a warning bar says your draft in progress or settings aren't being saved, instead of failing silently.
+- **Fallback:** if a browser blocks the database, drafts get their own separate storage entry.
+
+Tested: 7 old-format drafts moved over, then saved to 20. Two tabs saving at once kept every draft (19 of 19). Saving while storage was completely full worked and survived a reload. Delete, Delete all, Export and Import all worked, and the DK and UD lists stayed separate.
+
+**Drafts already overwritten can't be recovered,** unless a tab that still shows them is open (Export from it first) or you exported a backup.
 
 ## What's new in v2.14: your own seeds
 

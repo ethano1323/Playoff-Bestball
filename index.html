@@ -389,7 +389,49 @@ function loadState(){
   st.settingsVer=SETTINGS_VER;if(!Array.isArray(st.log))st.log=[];
   return st;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(ST))}catch(e){}}
+/* ST (draft in progress, ADP, settings, overrides) is one localStorage entry. Saved drafts are NOT in it: they live in
+   IndexedDB, one record per draft (see DDB), so saving one never rewrites the others. That fixes two ways drafts were lost:
+   (1) another open tab writing its older copy of the whole list back, (2) the ~5 MB localStorage limit, which every app
+   on your github.io address shares; when it was full, saves failed silently. */
+function save(){try{const o=Object.assign({},ST);if(DRAFTS_SAFE)delete o.drafts;localStorage.setItem(KEY,JSON.stringify(o));storageWarn(null)}
+  catch(e){storageWarn("Your browser's storage for this site is full, so your draft in progress, settings and overrides aren't being saved right now. "+
+    "Other apps on the same github.io address share this space. Saved drafts are kept separately and aren't affected.")}}
+function storageWarn(msg){if(IS_WORKER||typeof document==="undefined")return;let el=document.getElementById("storageWarn");
+  if(!msg){if(el)el.remove();return}
+  if(!el){el=document.createElement("div");el.id="storageWarn";el.className="warn";el.style.cssText="position:sticky;top:0;z-index:50;margin:0";document.body.prepend(el)}
+  el.textContent="⚠ "+msg}
+/* saved drafts: IndexedDB store "drafts" (key = site:id, index on site). Falls back to its own localStorage entry. */
+let DRAFTS_SAFE=false;   // true once saved drafts are confirmed in their own storage; until then ST keeps carrying them
+const DDB=(()=>{const LKEY=KEY+"_drafts";let p=null;
+  const has=!IS_WORKER&&typeof indexedDB!=="undefined";let mode=has?"idb":"ls";
+  const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open("pbb_drafts",1);
+    r.onupgradeneeded=()=>{const st=r.result.createObjectStore("drafts",{keyPath:"uid"});st.createIndex("site","site")};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);r.onblocked=()=>rej(new Error("database blocked by another tab"))}));
+  const tx=(mode,fn)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction("drafts",mode),st=t.objectStore("drafts");let out;
+    const q=fn(st);if(q)q.onsuccess=()=>{out=q.result};t.oncomplete=()=>res(out);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)}));
+  const strip=a=>(a||[]).map(d=>{const c=Object.assign({},d);delete c.uid;delete c.site;return c}).sort((x,y)=>String(x.date).localeCompare(String(y.date)));
+  const lsGet=()=>{try{return JSON.parse(localStorage.getItem(LKEY)||"[]")}catch(e){return []}},lsSet=a=>localStorage.setItem(LKEY,JSON.stringify(a));
+  return {
+    idb:()=>mode==="idb",useLocal:()=>{mode="ls"},
+    all:()=>mode==="idb"?tx("readonly",st=>st.index("site").getAll(SITE)).then(strip):Promise.resolve(strip(lsGet())),
+    put:list=>mode==="idb"?tx("readwrite",st=>{for(const d of list)st.put(Object.assign({},d,{uid:SITE+":"+d.id,site:SITE}))})
+      :Promise.resolve().then(()=>{const m=new Map(lsGet().map(d=>[d.id,d]));for(const d of list)m.set(d.id,d);lsSet([...m.values()])}),
+    del:id=>mode==="idb"?tx("readwrite",st=>{st.delete(SITE+":"+id)}):Promise.resolve().then(()=>lsSet(lsGet().filter(d=>d.id!==id))),
+    clear:()=>mode==="idb"?tx("readwrite",st=>{const r=st.index("site").openKeyCursor(IDBKeyRange.only(SITE));r.onsuccess=()=>{const c=r.result;if(c){st.delete(c.primaryKey);c.continue()}}})
+      :Promise.resolve().then(()=>lsSet([]))};
+})();
+/* startup: move drafts saved by older versions (inside ST) into the database, then read the list from there */
+async function loadDrafts(){
+  const legacy=Array.isArray(ST.drafts)?ST.drafts.slice():[];
+  if(DDB.idb()){try{await DDB.put(legacy);const all=await DDB.all();const ids=new Set(all.map(d=>d.id));
+      if(legacy.every(d=>ids.has(d.id))){ST.drafts=all;DRAFTS_SAFE=true;if(legacy.length)save();try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}return}
+      throw new Error("migration check failed")}
+    catch(e){console.error("Saved-drafts database unavailable, using browser storage:",e);DDB.useLocal()}}
+  try{if(legacy.length)await DDB.put(legacy);const all=await DDB.all();if(legacy.every(d=>all.some(q=>q.id===d.id))){ST.drafts=all;DRAFTS_SAFE=true;if(legacy.length)save()}}catch(e){ST.drafts=legacy}
+}
+async function refreshDrafts(){try{ST.drafts=await DDB.all()}catch(e){}if($("#tab-drafts")&&$("#tab-drafts").classList.contains("on"))renderDrafts()}
+async function draftsDo(fn,okMsg){try{await fn();await refreshDrafts();if(okMsg)alert(okMsg);return true}
+  catch(e){console.error(e);alert("Couldn't update your saved drafts ("+(e&&e.message||e)+"). Nothing was lost; try again, and use Export for a backup.");return false}}
 
 /* ============================== utils ============================== */
 const $=s=>document.querySelector(s);
@@ -573,6 +615,8 @@ function setupD(){
 }
 async function init(){
   applySite();
+  loadDrafts().then(()=>{if($("#tab-drafts").classList.contains("on"))renderDrafts()});
+  window.addEventListener("focus",refreshDrafts);   // another tab may have saved a draft
   $("#refreshBtn").addEventListener("click",refreshData);
   try{const r=await fetch("data/data.json",{cache:"no-cache"});D_RAW=await r.text();D=JSON.parse(D_RAW)}
   catch(e){$("#meta").textContent="Could not load data/data.json. Run the GitHub Action, then hard-refresh.";return}
@@ -1816,7 +1860,7 @@ function buildControls(){
 document.addEventListener("click",e=>{
   const nav=e.target.closest("nav button");
   if(nav){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b===nav));
-    document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tab-"+nav.dataset.tab));if(nav.dataset.tab==="teams")renderTeams();if(nav.dataset.tab==="drafts")renderDrafts();if(nav.dataset.tab==="export"&&$("#rkAdp").value==="")$("#rkAdp").value=ST.settings.adpStart;return}
+    document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tab-"+nav.dataset.tab));if(nav.dataset.tab==="teams")renderTeams();if(nav.dataset.tab==="drafts"){renderDrafts();refreshDrafts()}if(nav.dataset.tab==="export"&&$("#rkAdp").value==="")$("#rkAdp").value=ST.settings.adpStart;return}
   const chip=e.target.closest(".chip");if(chip){posFilter=chip.dataset.pos;buildControls();renderBoard();return}
   const so=e.target.closest("[data-tseedopen]");if(so){SEEDOPEN=so.dataset.tseedopen||null;renderTeams();return}
   const sc=e.target.closest("[data-tseedclear]");if(sc){const o=ST.teamOv[sc.dataset.tseedclear];if(o){delete o.seeds;if(!Object.keys(o).length)delete ST.teamOv[sc.dataset.tseedclear]}reweight();renderTeams();changed();return}
@@ -1907,36 +1951,52 @@ function draftSummary(players){
   const pos={QB:0,RB:0,WR:0,TE:0};players.forEach(p=>pos[dpos(p)]++);
   return {tc,stacks,one,pos,shape:stacks.length,label:stacks.map(([t,n])=>`${t} ${n}`).join(" · ")+(one?` + ${one} one-off${one>1?"s":""}`:"")};
 }
-function saveDraft(){
+async function saveDraft(){
   const mine=ST.mine.map(id=>POOL.byId[id]).filter(Boolean);
   if(!mine.length){alert("Draft at least one player first.");return}
   const ev=rosterEval(mine,{th:thresholds(ST.settings.rounds)});
   const logBy=new Map(ST.log.map(l=>[l.id,l]));
   const picks=mine.map((p,i)=>({id:p.id,name:p.name,pos:p.pos,dpos:p.dpos,tdk:p.tdk,team:p.team,adp:p.adp,pick:(logBy.get(p.id)||{}).pick||pickNo(ST.slot,i+1,ST.settings.teams),round:i+1}));
   const sm=draftSummary(picks);
-  ST.drafts.push({id:Date.now().toString(36),date:new Date().toISOString(),slot:ST.slot,teams:ST.settings.teams,rounds:ST.settings.rounds,
-    complete:mine.length>=ST.settings.rounds,picks,ev:ev.U,ready:ev.ready,r1:ev.rounds[0].f,label:sm.label,shape:sm.shape,adpDate:ST.adpDate});
-  save();
-  if(confirm("Saved to My Drafts. Clear the board for a new draft?")){ST.mine=[];ST.taken={};ST.there={};ST.log=[];ST.hist=[];changed()}
+  const d={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:new Date().toISOString(),slot:ST.slot,teams:ST.settings.teams,rounds:ST.settings.rounds,
+    complete:mine.length>=ST.settings.rounds,picks,ev:ev.U,ready:ev.ready,r1:ev.rounds[0].f,label:sm.label,shape:sm.shape,adpDate:ST.adpDate};
+  const ok=await draftsDo(()=>DDB.put([d]));if(!ok)return;
+  if(confirm(`Saved to My Drafts (${ST.drafts.length} saved). Clear the board for a new draft?`)){ST.mine=[];ST.taken={};ST.there={};ST.log=[];ST.hist=[];changed()}
   renderDrafts();
 }
-function draftNow(d){   // re-score a saved roster with today's data (players matched by id, then by name)
+/* re-score a saved roster with today's data (players matched by id, then by name). Cached per draft until the data,
+   settings, overrides or projections change, so hundreds of saved drafts don't re-run on every visit. Call refreshModel() first. */
+const NOWC=new Map();let NOWSIG="",NOWJOB=false;
+function nowSig(){return [D.updated,LEVVER,FIELD&&FIELD.key,ST.adpDate,JSON.stringify(ST.settings),JSON.stringify(ST.teamOv),JSON.stringify(ST.playerOv)].join("§")}
+function draftNow(d){
+  if(NOWC.has(d.id))return NOWC.get(d.id);
   const ps=d.picks.map(x=>POOL.byId?.[x.id]||POOL.find(p=>p.name===x.name&&p.pos===x.pos)).filter(Boolean);
-  if(ps.length<d.picks.length*0.8||!ps.length)return null;
-  refreshModel();const ev=rosterEval(ps,{th:thresholds(d.rounds||ST.settings.rounds),nd:128});return ev;
+  const ev=ps.length<d.picks.length*0.8||!ps.length?null:rosterEval(ps,{th:thresholds(d.rounds||ST.settings.rounds),nd:128});
+  NOWC.set(d.id,ev);return ev;
 }
 function renderDrafts(){
   const L=ST.drafts;
   if(!L.length){$("#dKpis").innerHTML=`<span class="muted">No saved drafts yet. Finish a draft and click <b>Save to My Drafts</b> on the Draft tab.</span>`;
     ["#dView","#dList","#dTeams","#dPairs","#dShapes","#dPlayers"].forEach(x=>$(x).innerHTML="");$("#draftPick").innerHTML="";return}
-  const now=POOL.length?L.map(d=>draftNow(d)):L.map(()=>null);
+  if(POOL.length){refreshModel();const sg=nowSig();if(sg!==NOWSIG){NOWC.clear();NOWSIG=sg}}
+  // EV now: cached drafts show at once; with many uncached ones, the rest fill in the background (25 per step)
+  const miss=POOL.length?L.filter(d=>!NOWC.has(d.id)):[];
+  if(miss.length&&miss.length<=30)miss.forEach(draftNow);
+  else if(miss.length&&!NOWJOB){const sig=NOWSIG;NOWJOB=true;const q=miss.slice();
+    const step=()=>{if(NOWSIG!==sig||!$("#tab-drafts").classList.contains("on")){NOWJOB=false;return}
+      refreshModel();for(const d of q.splice(0,25))draftNow(d);
+      const el=$("#nowProg");if(el)el.textContent=`${L.length-q.length} of ${L.length}`;
+      if(q.length)setTimeout(step,0);else{NOWJOB=false;renderDrafts()}};
+    setTimeout(step,0)}
+  const now=POOL.length?L.map(d=>NOWC.has(d.id)?NOWC.get(d.id):null):L.map(()=>null);
+  const pend=POOL.length&&L.some(d=>!NOWC.has(d.id));
   const avg=f=>L.reduce((a,d,i)=>a+f(d,i),0)/L.length;
   const nowOk=now.filter(Boolean);
   const shapes=[1,2,3,4].map(k=>L.filter(d=>d.shape===k).length);
   $("#dKpis").innerHTML=`<div class="kpis">
     <div class="kpi"><b>${L.length}</b><span>drafts saved</span></div>
     <div class="kpi"><b>${avg(d=>d.ev).toFixed(2)}</b><span>avg EV at draft</span></div>
-    <div class="kpi"><b>${nowOk.length?(nowOk.reduce((a,e)=>a+e.U,0)/nowOk.length).toFixed(2):"–"}</b><span>avg EV now</span></div>
+    <div class="kpi"><b>${pend?`<span class="muted" style="font-size:13px">re-scoring <span id="nowProg">…</span></span>`:nowOk.length?(nowOk.reduce((a,e)=>a+e.U,0)/nowOk.length).toFixed(2):"–"}</b><span>avg EV now</span></div>
     <div class="kpi"><b>${pct(avg(d=>d.ready))}</b><span>avg Final-ready</span></div>
     <div class="kpi"><b>${avg(d=>d.r1).toFixed(1)}</b><span>avg R1 starters</span></div>
     <div class="kpi"><b>${shapes.map((n,k)=>n?`${k+1}:${n}`:"").filter(Boolean).join(" · ")||"–"}</b><span>stack shapes (stacks : drafts)</span></div></div>`;
@@ -1996,19 +2056,19 @@ document.addEventListener("click",e=>{
   const v=e.target.closest("[data-dview]");if(v){$("#draftPick").value=v.dataset.dview;renderDrafts();$("#dView").scrollIntoView({behavior:"smooth",block:"center"});return}
   const x=e.target.closest("[data-ddel]");if(x){const d=ST.drafts.find(q=>q.id===x.dataset.ddel);if(!d)return;
     if(!confirm(`Delete this saved draft?\n\n${d.label} (saved ${new Date(d.date).toLocaleDateString()})\n\nThis can't be undone. Export first if you want a backup.`))return;
-    ST.drafts=ST.drafts.filter(q=>q.id!==d.id);save();renderDrafts()}
+    draftsDo(()=>DDB.del(d.id))}
 });
 $("#saveDraft").addEventListener("click",saveDraft);
 $("#deleteAllDrafts").addEventListener("click",()=>{if(!ST.drafts.length)return;
   if(!confirm(`Delete all ${ST.drafts.length} saved drafts?\n\nThis can't be undone. Export first if you want a backup.`))return;
-  ST.drafts=[];save();renderDrafts()});
+  draftsDo(()=>DDB.clear())});
 $("#draftPick").addEventListener("change",renderDrafts);
 $("#exportDrafts").addEventListener("click",()=>{const blob=new Blob([JSON.stringify({version:1,exported:new Date().toISOString(),drafts:ST.drafts},null,1)],{type:"application/json"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`my-drafts-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(a.href)});
 $("#importDrafts").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;
   try{const j=JSON.parse(await f.text()),arr=Array.isArray(j)?j:j.drafts;if(!Array.isArray(arr))throw 0;
-    const have=new Set(ST.drafts.map(d=>d.id));let n=0;for(const d of arr)if(d&&d.id&&Array.isArray(d.picks)&&!have.has(d.id)){ST.drafts.push(d);n++}
-    ST.drafts.sort((a,b)=>a.date.localeCompare(b.date));save();renderDrafts();alert(`Imported ${n} draft(s).`)}catch(err){alert("That file isn't a My Drafts export.")}
+    await refreshDrafts();const have=new Set(ST.drafts.map(d=>d.id)),add=arr.filter(d=>d&&d.id&&Array.isArray(d.picks)&&!have.has(d.id));
+    await draftsDo(()=>DDB.put(add),`Imported ${add.length} draft(s).`)}catch(err){alert("That file isn't a My Drafts export.")}
   e.target.value=""});
 
 /* ============================== Rankings Export ============================== */
