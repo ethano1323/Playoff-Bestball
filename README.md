@@ -1,6 +1,26 @@
-# NFL Playoff Best Ball Draft Assistant (DraftKings + Underdog), v2.13.2
+# NFL Playoff Best Ball Draft Assistant (DraftKings + Underdog), v2.14
 
 This is a static web app (GitHub Pages) plus a free daily data job (GitHub Actions). While you draft, it ranks every available player by **expected value (EV) to your roster**: his value now plus the expected value of your next pick. Who will still be there is simulated from ADP.
+
+## What's new in v2.14: your own seeds
+
+**Teams & Odds** has two new override columns, so you can draft for the bracket you expect:
+
+| Control | What it does |
+|---|---|
+| **Lock seed** (auto · 1–7 · Out) | Puts the team in that seed in **every** one of the 10,000 simulations; it swaps seeds with whoever held it there. **Out** gives its seed to a non-playoff team from its conference, picked in proportion to that team's playoff odds. Playoff games are then re-simulated, so all 10,000 brackets stay in play |
+| **Seed %** (click to edit) | Your chance of each seed, e.g. BUF 1 seed 70%. Blank = auto; blank seeds share what's left. Uses the same reweighting as Playoffs / Plays Conf / Plays SB % |
+| **Copy team overrides from DraftKings / Underdog** | Each site keeps its own overrides; one click copies the other site's |
+
+- **What follows from your seeds:** Wild Card matchups (2v7, 3v6, 4v5), byes (1 seed scores 0 in DK R1), home field, the reseeded bracket, round and Super Bowl odds, and all board values. Example: lock JAX 4 and KC 5 and they meet in 100% of Wild Card games (was 26.5%), so KC players drop in value for a JAX stack (see the 4-vs-5 check: Walker −36% vs −16% for a control).
+- **Why locks don't reweight:** filtering to the simulations where JAX is already the 4 seed and KC the 5 left about 2,300 effective simulations; adding PIT out left about 250. That made each bracket outcome count far too much. Swapping keeps 10,000 (tested: effective simulations 10,000 with 3 locks).
+- **Warnings:**
+  - Two teams locked into the same seed (the later one wins the tie).
+  - Division-mates both locked into seeds 1–4 (only one can win the division).
+  - Seed % adding up to more than 100% (or more than a Playoffs % override).
+  - Any override the simulations can't match.
+  - Fewer than 400 effective simulations left by reweighting.
+- **Checked:** workers vs one core with 3 locks + a seed %: 0.0 difference in every Draft EV and 2-pick EV. Locks survive a reload and ⟳ Refresh data (they're re-applied to the new simulations).
 
 ## What's new in v2.13.2: Super Bowl outs
 

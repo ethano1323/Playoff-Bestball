@@ -96,6 +96,10 @@ tr.edit td,tr.edit:hover td{background:#1f2630;white-space:normal}
 textarea{width:100%;min-height:110px;font:14px ui-monospace,Menlo,Consolas,monospace}
 input[type=number]{width:76px}
 input.ovin{color:#60a5fa}
+select.ovin{color:#94a3b8}select.ovin.on{color:#60a5fa;font-weight:700}
+.seedbtn{min-width:64px;color:#94a3b8}.seedbtn.on{color:#60a5fa;font-weight:700}
+tr.seededit td{background:#111a2e;padding:8px 10px}
+.seedin{display:inline-flex;align-items:center;gap:3px;margin:6px 8px 0 0;font-weight:700}.seedin input{width:56px}
 .set-row{display:grid;grid-template-columns:280px 1fr 70px;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
 .set-row small{display:block;color:var(--mute)}
 h2{font-size:16px;margin:4px 0 8px}
@@ -226,19 +230,19 @@ p.sm{margin:0 0 6px}
 <section class="tab" id="tab-teams">
   <div class="card">
     <h2>Playoff, seed and round odds</h2>
-    <p class="muted" style="margin:0 0 8px">Seeds come from <span id="nsims"></span> simulated finishes of the regular season, run with full NFL tiebreakers. Playoff games are simulated in your browser using the ratings below: the higher seed hosts, the bracket reseeds, and the Super Bowl is neutral. Edit any blue field to override it. Overrides reweight the simulations so every other number stays consistent with yours. <b>Field exp.</b> = how many of the team's players the average drafted roster holds, from your ADP CSV.</p>
+    <p class="muted" style="margin:0 0 8px">Seeds come from <span id="nsims"></span> simulated finishes of the regular season, run with full NFL tiebreakers. Playoff games are simulated in your browser using the ratings below: the higher seed hosts, the bracket reseeds, and the Super Bowl is neutral. Edit any blue field to override it. Overrides reweight the simulations so every other number stays consistent with yours. <b>Lock seed</b> puts a team in one seed (or <b>Out</b>) in every simulation; <b>Seed %</b> sets your own chance of each seed (blank = auto, e.g. JAX 4 seed 70%, 5 seed 30%). Locks also fix who plays whom on Wild Card weekend (2v7, 3v6, 4v5), so same-game conflicts between your teams follow your seeds. <b>Field exp.</b> = how many of the team's players the average drafted roster holds, from your ADP CSV.</p>
     <div class="scroll"><table id="teamTbl"><thead><tr>
       <th>Team</th><th>Rec</th><th class="num" title="Points better than an average team, neutral field">Rating</th>
       <th class="num">Playoffs</th><th>Seed 1→7</th><th class="num">Likeliest seed</th>
       <th class="num">Plays WC</th><th class="num">Plays Div</th><th class="num">Plays Conf</th><th class="num">Plays SB</th><th class="num">Wins SB</th>
-      <th class="num">Field exp.</th><th>Override: Playoffs %</th><th>Plays Conf %</th><th>Plays SB %</th></tr></thead><tbody></tbody></table></div>
+      <th class="num">Field exp.</th><th title="Lock the team into one seed (or out of the playoffs). Overrides Seed % for that team.">Override: Lock seed</th><th title="Your chance of each seed (blank = auto). Click to edit.">Seed %</th><th>Playoffs %</th><th>Plays Conf %</th><th>Plays SB %</th></tr></thead><tbody></tbody></table></div>
     <div id="ovWarn"></div>
   </div>
   <div class="card">
     <h2>Paste odds from another source</h2>
     <p class="muted" style="margin:0 0 6px">One team per row. The first row is a header naming the columns. Values are percents. Recognised columns: <code>Team, Playoffs, Seed1 … Seed7, Div, Conf, SB, Win</code>. Div, Conf and SB mean the chance the team <i>plays</i> in that round. Leave any column out.</p>
     <textarea id="pasteBox" placeholder="Team,Playoffs,SB&#10;BUF,100,28&#10;KC,98,17"></textarea>
-    <div class="bar" style="margin-top:6px"><button class="pri" id="applyPaste">Apply pasted odds</button><button id="clearOv">Clear all overrides</button><span id="pasteMsg" class="muted"></span></div>
+    <div class="bar" style="margin-top:6px"><button class="pri" id="applyPaste">Apply pasted odds</button><button id="clearOv">Clear all overrides</button><button id="copyOv"></button><span id="pasteMsg" class="muted"></span></div>
   </div>
 </section>
 
@@ -562,6 +566,7 @@ function setupD(){
   markInactive();
   const N=D.n_sims;SIM={N,seeds:new Int8Array(N*32),all:new Int32Array(N)};
   for(let i=0;i<N*32;i++)SIM.seeds[i]=D.seeds.charCodeAt(i)-48;
+  SIM.seeds0=SIM.seeds.slice();   // regular-season simulations as built by the data job; seed locks are applied on a copy
   for(let i=0;i<N;i++)SIM.all[i]=i;
   // shared team-level random draws (common random numbers keep rankings stable)
   TEAMLAT=new Float32Array(32*6*ND);const g=gaussFactory(mulberry32(424242));for(let i=0;i<TEAMLAT.length;i++)TEAMLAT[i]=g();
@@ -746,7 +751,32 @@ function refreshModel(){if(!POOL.length)return;computeProjections();assignSlots(
 
 /* ============================== simulation ============================== */
 const teamOv=t=>ST.teamOv[t]||{};
+/* Seed locks (Teams & Odds → Lock seed): put the team in that seed in EVERY simulation instead of discarding the ones
+   where it isn't, so all 10,000 brackets stay in play. The team swaps seeds with whoever held it in that simulation.
+   "Out": its seed goes to a non-playoff team from its conference, picked in proportion to that team's playoff odds. */
+function applyLocks(){
+  const N=SIM.N,s0=SIM.seeds0,seeds=SIM.seeds;seeds.set(s0);
+  const conf=D.teams.map(t=>t.conf),locks=[],outs=[],warn=[];
+  for(const [t,o] of Object.entries(ST.teamOv)){const i=D.tIdx[t];if(i==null||o.lock==null||o.lock==="")continue;(o.lock==="out"?outs:locks).push([i,o.lock==="out"?0:+o.lock])}
+  SIM.lockWarn=warn;if(!locks.length&&!outs.length)return;
+  const p0=new Float64Array(32);for(let s=0;s<N;s++)for(let i=0;i<32;i++)if(s0[s*32+i]>0)p0[i]++;
+  const locked=new Set(locks.map(x=>x[0]).concat(outs.map(x=>x[0])));
+  // checks: two teams in one seed; two division-mates both in seeds 1–4 (only one can win the division)
+  const seen={};for(const [i,k] of locks){const key=conf[i]+k;if(seen[key]!=null)warn.push(`${D.teams[seen[key]].team} and ${D.teams[i].team} are both locked as the ${conf[i]} ${k} seed; ${D.teams[i].team} wins the tie.`);seen[key]=i}
+  for(const [i,k] of locks)for(const [j,l] of locks)if(i<j&&k<=4&&l<=4&&D.teams[i].div&&D.teams[i].div===D.teams[j].div)
+    warn.push(`${D.teams[i].team} (${k}) and ${D.teams[j].team} (${l}) are both locked into division-winner seeds (1–4) in the ${D.teams[i].div}. Only one can win it; the bracket is simulated as you set it.`);
+  const rng=mulberry32(77031);
+  for(let s=0;s<N;s++){const b=s*32;
+    for(const [i] of outs){const k=seeds[b+i];if(k<=0)continue;
+      let tot=0;const cand=[];for(let j=0;j<32;j++)if(j!==i&&conf[j]===conf[i]&&seeds[b+j]<=0&&!locked.has(j)){const wj=p0[j]+1;cand.push([j,wj]);tot+=wj}
+      seeds[b+i]=0;if(!cand.length)continue;let r=rng()*tot;for(const [j,wj] of cand){r-=wj;if(r<=0){seeds[b+j]=k;break}}if(r>0)seeds[b+cand[cand.length-1][0]]=k}
+    for(const [i,k] of locks){const cur=seeds[b+i];if(cur===k)continue;
+      for(let j=0;j<32;j++)if(j!==i&&conf[j]===conf[i]&&seeds[b+j]===k){seeds[b+j]=cur>0?cur:0;break}
+      seeds[b+i]=k}
+  }
+}
 function simulate(){
+  applyLocks();
   const N=SIM.N,seeds=SIM.seeds,sd=D.game_sd,hfa=D.hfa;
   const rating=D.teams.map(t=>{const o=teamOv(t.team).rating;return o!=null&&o!==""?+o:t.rating});
   const rng=mulberry32(20261210);
@@ -790,6 +820,8 @@ function reweight(){
     add(o.conf,s=>SIM.play[s*32+i]&4,"plays Conf");
     add(o.sb,s=>SIM.play[s*32+i]&8,"plays SB");
     add(o.win,s=>SIM.champ[s]===i,"wins SB");
+    if(o.seeds){const sm=o.seeds.reduce((a,v)=>a+(v!=null&&v!==""?+v:0),0),cap=o.playoffs!=null&&o.playoffs!==""?+o.playoffs:100;
+      if(sm>cap+0.5)warn.push(`${t}: seed % adds up to ${sm}%, more than ${o.playoffs!=null&&o.playoffs!==""?"its Playoffs override ("+cap+"%)":"100%"}`)}
     const seq=[["playoffs","Playoffs"],["div","Plays Div"],["conf","Plays Conf"],["sb","Plays SB"],["win","Wins SB"]].filter(([k])=>o[k]!=null&&o[k]!=="");
     for(let a=0;a<seq.length;a++)for(let b=a+1;b<seq.length;b++)if(+o[seq[b][0]]>+o[seq[a][0]])warn.push(`${t}: ${seq[b][1]} ${o[seq[b][0]]}% can't be higher than ${seq[a][1]} ${o[seq[a][0]]}%`);
   }
@@ -798,7 +830,11 @@ function reweight(){
     if(p<=1e-12||p>=1-1e-12){if(it===0&&Math.abs(c.target-p)>0.005)warn.push(`${c.label}: the simulations never ${p<=1e-12?"produce":"miss"} this, so the override can't be matched`);continue}
     const fi=c.target/p,fo=(1-c.target)/(1-p);for(let s=0;s<N;s++)w[s]*=c.ind[s]?fi:fo;
   }
-  SIM.w=w;SIM.warn=warn;
+  for(const c of cons){let p=0;for(let s=0;s<N;s++)if(c.ind[s])p+=w[s];
+    if(Math.abs(p-c.target)>0.01&&!warn.some(x=>x.startsWith(c.label)))warn.push(`${c.label}: can't be matched together with your other overrides (got ${(p*100).toFixed(1)}% vs ${(c.target*100).toFixed(1)}%). Check for two teams locked into the same seed, or a seed that conflicts with a Playoffs % override.`)}
+  if(cons.length){let q=0;for(let s=0;s<N;s++)q+=w[s]*w[s];const ess=Math.round(1/q);SIM.ess=ess;
+    if(ess<400)warn.push(`Your overrides leave about ${ess} effective simulations out of ${N.toLocaleString()} (the rest barely count), so values will be noisier than usual. Fewer or looser overrides fix this.`)}else SIM.ess=N;
+  SIM.w=w;SIM.warn=(SIM.lockWarn||[]).concat(warn);
   SIM.team=D.teams.map((t,i)=>{const r={p:0,seed:[0,0,0,0,0,0,0],round:[0,0,0,0],win:0};
     for(let s=0;s<N;s++){const ws=w[s],k=SIM.seeds[s*32+i],b=SIM.play[s*32+i];
       if(k>0){r.p+=ws;r.seed[k-1]+=ws}for(let q=0;q<4;q++)if(b&(1<<q))r.round[q]+=ws;if(SIM.champ[s]===i)r.win+=ws}
@@ -1680,19 +1716,30 @@ function renderPlanner(){
       <td>${r.firsts[0]&&r.firsts[0].p?tag(r.firsts[0].p):"–"}</td></tr>`).join("")+
     `</tbody></table>`;
 }
+/* seed overrides: o.lock = 1–7 or "out" (applied in every simulation, see applyLocks); o.seeds = [seed1..seed7] percents (null/"" = auto, reweighted). */
+let SEEDOPEN=null;
+const seedSet=o=>!!(o.seeds&&o.seeds.some(v=>v!=null&&v!==""));
+function seedLock(o){return o.lock==="out"?"out":o.lock?+o.lock:null}
+const seedSum=o=>seedSet(o)?o.seeds.reduce((a,v)=>a+(v!=null&&v!==""?+v:0),0):null;
+const seedTxt=o=>o.seeds.map((v,k)=>v!=null&&v!==""?`${k+1}: ${v}%`:"").filter(Boolean).join(" · ");
 function renderTeams(){
   const order=D.teams.map((t,i)=>i).sort((a,b)=>D.teams[a].conf.localeCompare(D.teams[b].conf)||SIM.team[b].p-SIM.team[a].p||SIM.team[b].round[3]-SIM.team[a].round[3]);
   $("#teamTbl tbody").innerHTML=order.map(i=>{const t=D.teams[i],s=SIM.team[i],o=teamOv(t.team);
     let best=0;s.seed.forEach((v,k)=>{if(v>s.seed[best])best=k});
     const bars=s.seed.map((v,k)=>`<span title="Seed ${k+1}: ${pct(v,1)}"><i style="height:${Math.round(v*100)}%"></i></span>`).join("");
-    const dim=s.p*100<ST.settings.hideBelow?' style="opacity:.45"':"";
+    const dim=s.p*100<ST.settings.hideBelow?' style="opacity:.45"':"",lk=seedLock(o);
     return `<tr${dim}><td><b>${esc(dkTeam(t.team))}</b> <span class="muted">${t.conf}</span></td><td>${t.w}-${t.l}</td>
      <td class="num"><input type="number" step="0.5" data-tov="rating" data-t="${t.team}" value="${o.rating??""}" placeholder="${t.rating.toFixed(1)}" class="ovin" style="width:64px"></td>
      <td class="num">${pct(s.p,1)}</td><td><span class="minibar">${bars}</span></td><td class="num">${s.p>0?"#"+(best+1)+" ("+pct(s.seed[best]/s.p)+")":"–"}</td>
      ${s.round.map(x=>`<td class="num">${pct(x,1)}</td>`).join("")}<td class="num">${pct(s.win,1)}</td><td class="num">${EXPO&&POOL.length?EXPO[i].toFixed(2):"–"}</td>
-     <td><input type="number" data-tov="playoffs" data-t="${t.team}" value="${o.playoffs??""}" placeholder="auto" class="ovin"></td>
+     <td><select data-tlock="${t.team}" class="ovin${lk!=null?" on":""}" style="width:70px"><option value="">auto</option>${[1,2,3,4,5,6,7].map(k=>`<option value="${k}" ${lk===k?"selected":""}>${k}</option>`).join("")}<option value="out" ${lk==="out"?"selected":""}>Out</option></select></td>
+     <td><button class="sm seedbtn${seedSet(o)&&lk==null?" on":""}" data-tseedopen="${t.team}" ${lk!=null?"disabled":""}>${lk!=null?"locked":seedSet(o)?esc(seedTxt(o)):"auto"}</button></td>
+     <td><input type="number" data-tov="playoffs" data-t="${t.team}" value="${o.playoffs??""}" placeholder="auto" class="ovin" ${lk!=null?"disabled":""}></td>
      <td><input type="number" data-tov="conf" data-t="${t.team}" value="${o.conf??""}" placeholder="auto" class="ovin"></td>
-     <td><input type="number" data-tov="sb" data-t="${t.team}" value="${o.sb??""}" placeholder="auto" class="ovin"></td></tr>`}).join("");
+     <td><input type="number" data-tov="sb" data-t="${t.team}" value="${o.sb??""}" placeholder="auto" class="ovin"></td></tr>`+
+     (SEEDOPEN===t.team&&lk==null?`<tr class="seededit"><td colspan="20"><b>${esc(dkTeam(t.team))} seed %</b> <span class="muted">blank = auto · now: ${s.seed.map((v,k)=>`${k+1}: ${pct(v)}`).join(" · ")}</span><br>`+
+       [1,2,3,4,5,6,7].map(k=>`<label class="seedin">${k}<input type="number" min="0" max="100" step="1" data-tseed="${t.team}" data-k="${k-1}" value="${o.seeds&&o.seeds[k-1]!=null&&o.seeds[k-1]!==""?o.seeds[k-1]:""}" placeholder="${Math.round(s.seed[k-1]*100)}" class="ovin"></label>`).join("")+
+       ` <span class="muted">Total ${seedSum(o)!=null?seedSum(o)+"%":"–"}${o.playoffs!=null?` (Playoffs ${o.playoffs}%)`:""}. Any seed left blank shares what's left.</span> <button class="sm" data-tseedclear="${t.team}">Clear</button> <button class="sm" data-tseedopen="">Done</button></td></tr>`:"")}).join("");
   $("#ovWarn").innerHTML=SIM.warn.length?`<div class="warn">${SIM.warn.map(esc).join("<br>")}</div>`:"";
 }
 /* how much one point moves your chance of clearing a "top k of n" gate (log scale, average roster, normal scores) */
@@ -1771,6 +1818,8 @@ document.addEventListener("click",e=>{
   if(nav){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b===nav));
     document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on",t.id==="tab-"+nav.dataset.tab));if(nav.dataset.tab==="teams")renderTeams();if(nav.dataset.tab==="drafts")renderDrafts();if(nav.dataset.tab==="export"&&$("#rkAdp").value==="")$("#rkAdp").value=ST.settings.adpStart;return}
   const chip=e.target.closest(".chip");if(chip){posFilter=chip.dataset.pos;buildControls();renderBoard();return}
+  const so=e.target.closest("[data-tseedopen]");if(so){SEEDOPEN=so.dataset.tseedopen||null;renderTeams();return}
+  const sc=e.target.closest("[data-tseedclear]");if(sc){const o=ST.teamOv[sc.dataset.tseedclear];if(o){delete o.seeds;if(!Object.keys(o).length)delete ST.teamOv[sc.dataset.tseedclear]}reweight();renderTeams();changed();return}
   const el=e.target.closest("[data-act]");if(!el)return;
   const id=el.dataset.id,act=el.dataset.act;
   if(act==="edit"){editId=editId===id?null:id;renderBoard();return}
@@ -1800,6 +1849,13 @@ document.addEventListener("change",e=>{
   const t=e.target;
   if(t.dataset.ov){const o=ST.playerOv[t.dataset.id]=ST.playerOv[t.dataset.id]||{};
     if(t.value===""&&t.dataset.ov!=="back")delete o[t.dataset.ov];else o[t.dataset.ov]=t.dataset.ov==="back"?t.value:+t.value;changed();return}
+  if(t.dataset.tlock!=null){const tm=t.dataset.tlock,o=ST.teamOv[tm]=ST.teamOv[tm]||{},v=t.value;
+    delete o.lock;if(v){o.lock=v==="out"?"out":+v;delete o.seeds;delete o.playoffs}
+    if(!Object.keys(o).length)delete ST.teamOv[tm];SEEDOPEN=null;simulate();renderTeams();changed();return}
+  if(t.dataset.tseed!=null){const tm=t.dataset.tseed,o=ST.teamOv[tm]=ST.teamOv[tm]||{},k=+t.dataset.k;
+    o.seeds=o.seeds||[null,null,null,null,null,null,null];o.seeds[k]=t.value===""?null:clamp(+t.value,0,100);
+    if(!seedSet(o))delete o.seeds;if(!Object.keys(o).length)delete ST.teamOv[tm];reweight();renderTeams();changed();
+    const el=document.querySelector(`[data-tseed="${tm}"][data-k="${k+1}"]`);if(el)el.focus();return}
   if(t.dataset.tov){const o=ST.teamOv[t.dataset.t]=ST.teamOv[t.dataset.t]||{};
     if(t.value==="")delete o[t.dataset.tov];else o[t.dataset.tov]=+t.value;if(!Object.keys(o).length)delete ST.teamOv[t.dataset.t];
     if(t.dataset.tov==="rating")simulate();else reweight();renderTeams();changed();return}
@@ -1838,6 +1894,11 @@ $("#applyPaste").addEventListener("click",()=>{
     for(const k of ["playoffs","div","conf","sb","win"]){const v=get(k);if(v!=null)o[k]=v}
     const sd=[1,2,3,4,5,6,7].map(k=>get("seed"+k));if(sd.some(v=>v!=null))o.seeds=sd;n++}
   reweight();renderTeams();changed();$("#pasteMsg").textContent=`Applied odds for ${n} teams.`});
+{const other=UD?SITES.dk:SITES.ud;$("#copyOv").textContent=`Copy team overrides from ${other.name}`;
+ $("#copyOv").addEventListener("click",()=>{let ov=null;try{ov=(JSON.parse(localStorage.getItem(other.key)||"{}")||{}).teamOv}catch(e){}
+  if(!ov||!Object.keys(ov).length){$("#pasteMsg").textContent=`${other.name} has no team overrides.`;return}
+  if(Object.keys(ST.teamOv).length&&!confirm(`Replace this site's team overrides with ${other.name}'s (${Object.keys(ov).length} teams)?`))return;
+  ST.teamOv=JSON.parse(JSON.stringify(ov));SEEDOPEN=null;simulate();renderTeams();changed();$("#pasteMsg").textContent=`Copied ${Object.keys(ov).length} teams' overrides from ${other.name}.`})}
 $("#clearOv").addEventListener("click",()=>{ST.teamOv={};simulate();renderTeams();changed();$("#pasteMsg").textContent="Overrides cleared."});
 /* ============================== My Drafts ============================== */
 function draftSummary(players){
